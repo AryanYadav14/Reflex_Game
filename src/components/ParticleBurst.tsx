@@ -9,7 +9,7 @@ interface Spark {
   color: string;
 }
 
-const SPARK_COLORS = ['#00f5d4', '#ff3385', '#ffd43b', '#38bdf8', '#a855f7', '#4ade80'];
+const SPARK_COLORS = ['#ff4522', '#ff8c42', '#16c784', '#3b82f6', '#fbbf24'];
 
 export const ParticleBurst: React.FC = () => {
   const [sparks, setSparks] = useState<Spark[]>([]);
@@ -19,14 +19,15 @@ export const ParticleBurst: React.FC = () => {
 
     const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
-      // Trigger tactile sparks on buttons, interactive cards, and game pads
-      if (!target || !target.closest('button, .game-card-3d, .arena-stage')) return;
+      if (!target || !target.closest('button, .game-row, .arena-stage')) return;
+      // Avoid double effect on credit signatures (they throw full stars)
+      if (target.closest('.credit-signature')) return;
 
       const batch: Spark[] = [];
-      const count = 8;
+      const count = 6;
       for (let i = 0; i < count; i++) {
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-        const dist = 24 + Math.random() * 34;
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+        const dist = 18 + Math.random() * 26;
         batch.push({
           id: ++counter,
           x: e.clientX,
@@ -37,11 +38,11 @@ export const ParticleBurst: React.FC = () => {
         });
       }
 
-      setSparks((prev) => [...prev.slice(-36), ...batch]);
+      setSparks((prev) => [...prev.slice(-24), ...batch]);
       const ids = new Set(batch.map((b) => b.id));
       window.setTimeout(() => {
         setSparks((prev) => prev.filter((s) => !ids.has(s.id)));
-      }, 580);
+      }, 460);
     };
 
     window.addEventListener('pointerdown', handlePointerDown, { passive: true });
@@ -59,7 +60,6 @@ export const ParticleBurst: React.FC = () => {
               left: s.x,
               top: s.y,
               background: s.color,
-              boxShadow: `0 0 10px ${s.color}`,
               '--dx': s.dx,
               '--dy': s.dy,
             } as React.CSSProperties

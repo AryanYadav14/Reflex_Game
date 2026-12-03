@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Flame, Home, Moon, Music, RotateCcw, Sun, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { Home, Moon, RotateCcw, Sun, Volume2, VolumeX } from 'lucide-react';
 import { ThemeMode } from '../types';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -16,7 +16,7 @@ type RhythmPhase = 'waiting' | 'playing' | 'gameover';
 
 interface TileData {
   id: number;
-  lane: number; // 0..3
+  lane: number;
   z: number;
   hit: boolean;
   missed: boolean;
@@ -26,9 +26,16 @@ interface TileData {
   rimMat: THREE.MeshBasicMaterial;
 }
 
-// Extra-wide, bold 3D lanes & giant dance plates for zero-misclick mobile & PC play!
+interface BurstShard {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+}
+
 const LANE_XS = [-2.7, -0.9, 0.9, 2.7];
-const LANE_COLORS = [0x00e5ff, 0xff2e93, 0xffc800, 0x00e68a];
+const LANE_COLORS = [0x06b6d4, 0xf43f5e, 0xfbbf24, 0x10b981];
 const LANE_KEYS = ['D', 'F', 'J', 'K'];
 const TILE_WIDTH = 1.66;
 const TILE_LENGTH = 2.6;
@@ -37,25 +44,25 @@ const BASE_SPEED = 5.6;
 const FAIL_Z = 6.1;
 const START_TILE_Z = 2.3;
 
-function createTileLabelTexture(text: string): THREE.CanvasTexture {
+function createStartLabelTexture(text: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 320;
-  canvas.height = 140;
+  canvas.width = 360;
+  canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 320, 140);
-  ctx.fillStyle = 'rgba(10, 8, 30, 0.88)';
+  ctx.clearRect(0, 0, 360, 128);
+  ctx.fillStyle = 'rgba(11, 13, 16, 0.9)';
   ctx.beginPath();
-  ctx.roundRect(10, 16, 300, 108, 28);
+  ctx.roundRect(12, 16, 336, 96, 48);
   ctx.fill();
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
   ctx.stroke();
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '900 40px "Fredoka", sans-serif';
+  ctx.font = '700 34px "Space Grotesk", system-ui, sans-serif';
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(text, 160, 72);
+  ctx.fillText(text, 180, 65);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -130,7 +137,6 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
     triggerLaneRef.current(lane);
   }, []);
 
-  // PC Keyboard D / F / J / K (and 1-4)
   useEffect(() => {
     const map: Record<string, number> = {
       KeyD: 0,
@@ -159,7 +165,6 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [pressLane, handleRestart]);
 
-  // Three.js Fullscreen Focus Mode 3D Dance Highway
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -176,40 +181,41 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
     container.appendChild(renderer.domElement);
 
-    const hemiLight = new THREE.HemisphereLight(0xa5f3fc, 0x1e1145, 1.35);
+    const hemiLight = new THREE.HemisphereLight(0xf1f5f9, 0x141720, 1.15);
     scene.add(hemiLight);
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.65);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.75);
     dirLight.position.set(5, 14, 8);
     scene.add(dirLight);
 
-    // Extra-Wide 3D Dance Highway Deck (spans 7.4 units wide!)
+    // Sleek Obsidian / Slate Dance Runway
     const deckMat = new THREE.MeshStandardMaterial({
-      color: 0x110e2e,
-      roughness: 0.42,
-      metalness: 0.35,
+      color: 0x12151c,
+      roughness: 0.32,
+      metalness: 0.45,
     });
     const deck = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.32, 48), deckMat);
     deck.position.set(0, -0.2, -14);
     scene.add(deck);
 
-    // Glowing Lane Divider Rails
-    const railMat = new THREE.MeshBasicMaterial({ color: 0x818cf8, transparent: true, opacity: 0.72 });
+    // Precision Lane Divider Rails
+    const railMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.4 });
     [-3.6, -1.8, 0, 1.8, 3.6].forEach((rx) => {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 48), railMat);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 48), railMat);
       rail.position.set(rx, -0.01, -14);
       scene.add(rail);
     });
 
-    // Lane Glow Feedback Strips + Generous Full-Lane Raycast Hit Strips
+    // Lane Glow Feedback Strips + Generous Raycast Strips
     const laneGlowMats: THREE.MeshBasicMaterial[] = [];
     const laneHitPlanes: THREE.Mesh[] = [];
     LANE_XS.forEach((lx, idx) => {
       const glowMat = new THREE.MeshBasicMaterial({
         color: LANE_COLORS[idx],
         transparent: true,
-        opacity: 0.2,
+        opacity: 0.16,
       });
       laneGlowMats.push(glowMat);
       const pad = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 3.4), glowMat);
@@ -228,46 +234,66 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
       laneHitPlanes.push(hitStrip);
     });
 
-    // Bright Glowing Target Hit Zone Bar across the highway
-    const hitLineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.94 });
-    const hitLine = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.09, 0.18), hitLineMat);
+    const hitLineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
+    const hitLine = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.08, 0.16), hitLineMat);
     hitLine.position.set(0, 0.05, 3.9);
     scene.add(hitLine);
 
-    // Bouncing 3D Side Equalizer Towers
+    // Sculpted Architectural Side Equalizer Columns
     const eqBars: { mesh: THREE.Mesh; baseH: number; phase: number }[] = [];
     for (let i = 0; i < 12; i++) {
       const col = LANE_COLORS[i % 4];
       const mat = new THREE.MeshStandardMaterial({
         color: col,
         emissive: col,
-        emissiveIntensity: 0.65,
-        roughness: 0.25,
+        emissiveIntensity: 0.55,
+        roughness: 0.2,
+        metalness: 0.35,
       });
-      [-4.3, 4.3].forEach((sideX) => {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.0, 0.72), mat);
+      [-4.35, 4.35].forEach((sideX) => {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.0, 0.62), mat);
         bar.position.set(sideX, 0.4, 3.6 - i * 2.6);
         scene.add(bar);
-        eqBars.push({ mesh: bar, baseH: 0.45 + (i % 3) * 0.25, phase: i * 0.5 });
+        eqBars.push({ mesh: bar, baseH: 0.35 + (i % 3) * 0.2, phase: i * 0.5 });
       });
     }
 
-    // "TAP TO START!" Floating Sprite anchored to the first waiting tile
-    const startTex = createTileLabelTexture('TAP TO START!');
+    const startTex = createStartLabelTexture('Tap to start');
     const startSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: startTex, transparent: true, depthTest: false })
     );
-    startSprite.scale.set(2.9, 1.28, 1);
+    startSprite.scale.set(2.8, 1.0, 1);
     scene.add(startSprite);
 
-    // Tile Management
+    // 3D Hit Shards Pool
+    const shardGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+    const shards: BurstShard[] = [];
+    const spawnTileBurst = (x: number, z: number, color: number) => {
+      for (let i = 0; i < 7; i++) {
+        const angle = (Math.PI * 2 * i) / 7 + Math.random() * 0.4;
+        const m = new THREE.Mesh(
+          shardGeo,
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })
+        );
+        m.position.set(x, 0.38, z);
+        scene.add(m);
+        shards.push({
+          mesh: m,
+          vx: Math.cos(angle) * (2.0 + Math.random() * 2.0),
+          vy: 3.4 + Math.random() * 2.2,
+          vz: Math.sin(angle) * (1.8 + Math.random() * 1.6),
+          life: 1,
+        });
+      }
+    };
+
     const tiles: TileData[] = [];
     let tileIdSeq = 0;
     let lastSpawnLane = -1;
 
     const tileGeo = new THREE.BoxGeometry(TILE_WIDTH, 0.36, TILE_LENGTH);
-    const rimGeo = new THREE.BoxGeometry(TILE_WIDTH + 0.08, 0.09, TILE_LENGTH + 0.08);
-    const noteGeo = new THREE.OctahedronGeometry(0.32, 0);
+    const rimGeo = new THREE.BoxGeometry(TILE_WIDTH + 0.08, 0.07, TILE_LENGTH + 0.08);
+    const coreGeo = new THREE.OctahedronGeometry(0.26, 0);
 
     const createTile = (zPos: number): TileData => {
       let lane = Math.floor(Math.random() * 4);
@@ -283,9 +309,9 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
       const bodyMat = new THREE.MeshStandardMaterial({
         color,
         emissive: color,
-        emissiveIntensity: 0.72,
+        emissiveIntensity: 0.65,
         roughness: 0.16,
-        metalness: 0.18,
+        metalness: 0.25,
       });
       const body = new THREE.Mesh(tileGeo, bodyMat);
       group.add(body);
@@ -295,9 +321,9 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
       rim.position.y = 0.18;
       group.add(rim);
 
-      const gem = new THREE.Mesh(noteGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      gem.position.y = 0.54;
-      gem.scale.set(0.95, 1.25, 0.95);
+      const gem = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      gem.position.y = 0.48;
+      gem.scale.set(0.85, 1.15, 0.85);
       group.add(gem);
 
       scene.add(group);
@@ -322,7 +348,7 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
         tiles.push(createTile(START_TILE_Z - i * TILE_SPACING));
       }
       startSprite.visible = true;
-      startSprite.position.set(LANE_XS[tiles[0].lane], 1.5, tiles[0].z);
+      startSprite.position.set(LANE_XS[tiles[0].lane], 1.45, tiles[0].z);
     };
 
     populateInitialTiles();
@@ -335,8 +361,8 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
       soundEngine.playBeatFail();
       if (highlightTile) {
         highlightTile.missed = true;
-        highlightTile.bodyMat.color.setHex(0xff1133);
-        highlightTile.bodyMat.emissive.setHex(0xff1133);
+        highlightTile.bodyMat.color.setHex(0xff2b1a);
+        highlightTile.bodyMat.emissive.setHex(0xff2b1a);
         highlightTile.bodyMat.emissiveIntensity = 1.6;
       }
     };
@@ -351,7 +377,7 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
       if (phaseRef.current === 'waiting') {
         if (nextTile.lane !== lane) {
           soundEngine.playMissThud();
-          showToast('👉 Tap the glowing tile marked TAP TO START!');
+          showToast('Tap the highlighted start lane first');
           return;
         }
         phaseRef.current = 'playing';
@@ -368,6 +394,7 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
         nextTile.bodyMat.color.setHex(0xffffff);
         nextTile.bodyMat.emissive.setHex(0xffffff);
         nextTile.bodyMat.emissiveIntensity = 1.5;
+        spawnTileBurst(LANE_XS[lane], nextTile.z, LANE_COLORS[lane]);
 
         const nextCleared = clearedRef.current + 1;
         clearedRef.current = nextCleared;
@@ -394,32 +421,31 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
         if (milestone > lastSpeedMilestoneRef.current) {
           lastSpeedMilestoneRef.current = milestone;
           soundEngine.playSpeedUp();
-          showToast(`⚡ SPEED UP! ${multRatio.toFixed(1)}x TURBO BEAT!`);
+          showToast(`Speed up: ${multRatio.toFixed(1)}x`);
         } else if (nextCombo === 10 || nextCombo === 20 || nextCombo === 35) {
-          showToast(`🔥 ${nextCombo}x DANCE STREAK! (${mult}x PTS)`);
+          showToast(`${nextCombo}x streak (${mult}x points)`);
         }
 
         const isPerfect = nextTile.z > 0.2 && nextTile.z < 4.9;
         soundEngine.playBeatNote(nextCleared - 1, lane, isPerfect);
         eqPulseRef.current = 1.0;
       } else {
-        triggerFail('Oops! You tapped an empty lane — follow the glowing colored tiles!', nextTile);
+        triggerFail('Tapped an empty lane. Follow the lit color tiles.', nextTile);
       }
     };
 
     const applyTheme = (mode: ThemeMode) => {
       const isDark = mode === 'dark';
-      scene.background = new THREE.Color(isDark ? 0x07051a : 0xd8efff);
-      scene.fog = new THREE.FogExp2(isDark ? 0x07051a : 0xd8efff, isDark ? 0.032 : 0.02);
-      deckMat.color.setHex(isDark ? 0x100d2e : 0x2a3663);
-      railMat.color.setHex(isDark ? 0x818cf8 : 0xbae6fd);
-      hemiLight.intensity = isDark ? 1.25 : 1.8;
-      dirLight.intensity = isDark ? 1.5 : 2.0;
+      scene.background = new THREE.Color(isDark ? 0x0b0d10 : 0xedf1f6);
+      scene.fog = new THREE.FogExp2(isDark ? 0x0b0d10 : 0xedf1f6, isDark ? 0.028 : 0.018);
+      deckMat.color.setHex(isDark ? 0x13161d : 0x262d3d);
+      railMat.color.setHex(isDark ? 0x94a3b8 : 0xcbd5e1);
+      hemiLight.intensity = isDark ? 1.15 : 1.65;
+      dirLight.intensity = isDark ? 1.55 : 2.05;
     };
     applyTheme(themeRef.current);
     let appliedTheme = themeRef.current;
 
-    // Direct 3D highway tap/click raycasting + fallback 4-column screen-X mapping so every tap hits cleanly!
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
 
@@ -435,7 +461,6 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
         const lane = hits[0].object.userData.lane as number;
         pressLane(lane);
       } else {
-        // Forgiving screen-width fallback on narrow mobile screens
         const fallbackLane = Math.max(0, Math.min(3, Math.floor(relX * 4)));
         pressLane(fallbackLane);
       }
@@ -444,7 +469,6 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
     const dom = renderer.domElement;
     dom.addEventListener('pointerdown', handlePointerDown);
 
-    // Responsive camera auto-fit so the 4 lanes fill the screen big and bold on BOTH mobile & desktop!
     const handleResize = () => {
       if (!container) return;
       const w = container.clientWidth;
@@ -452,7 +476,6 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
       const aspect = w / h;
       camera.aspect = aspect;
 
-      // Keep the 7.5-unit-wide highway spanning ~92% of viewport width on portrait phones!
       if (aspect < 0.85) {
         const distScale = Math.max(1.0, 0.96 / Math.max(aspect, 0.45));
         camera.position.set(0, 6.2 * distScale, 7.6 * distScale);
@@ -481,10 +504,17 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
         applyTheme(appliedTheme);
       }
 
+      // Subtle dynamic FOV widening as tempo accelerates
+      const targetFov = 46 + Math.min((speedRef.current - BASE_SPEED) * 0.55, 7);
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov += (targetFov - camera.fov) * Math.min(dt * 3, 1);
+        camera.updateProjectionMatrix();
+      }
+
       if (phaseRef.current === 'waiting' && tiles.length > 0) {
         startSprite.position.set(
           LANE_XS[tiles[0].lane],
-          1.45 + Math.sin(elapsed * 5.2) * 0.18,
+          1.45 + Math.sin(elapsed * 4.5) * 0.14,
           tiles[0].z
         );
       }
@@ -498,11 +528,11 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
 
           const gem = t.mesh.children[2];
           if (gem) {
-            gem.rotation.y = elapsed * 3.5 + t.id;
+            gem.rotation.y = elapsed * 3.2 + t.id;
           }
 
           if (!t.hit && t.z > FAIL_Z) {
-            triggerFail('A glowing dance tile slipped past the beat line!', t);
+            triggerFail('A lit tile passed the beat line.', t);
             break;
           }
         }
@@ -520,7 +550,7 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
       tiles.forEach((t) => {
         if (t.hit && t.hitAnim < 1) {
           t.hitAnim = Math.min(1, t.hitAnim + dt * 5.5);
-          t.mesh.position.y = 0.18 + t.hitAnim * 0.72;
+          t.mesh.position.y = 0.18 + t.hitAnim * 0.7;
           const s = 1 - t.hitAnim * 0.72;
           t.mesh.scale.set(s, s, s);
           if (t.hitAnim >= 1) {
@@ -529,15 +559,35 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
         }
       });
 
+      // Animate tile burst shards
+      for (let i = shards.length - 1; i >= 0; i--) {
+        const s = shards[i];
+        s.life -= dt * 2.6;
+        if (s.life <= 0) {
+          scene.remove(s.mesh);
+          (s.mesh.material as THREE.Material).dispose();
+          shards.splice(i, 1);
+        } else {
+          s.vy -= dt * 10.5;
+          s.mesh.position.x += s.vx * dt;
+          s.mesh.position.y += s.vy * dt;
+          s.mesh.position.z += s.vz * dt;
+          s.mesh.rotation.x += dt * 7;
+          s.mesh.rotation.y += dt * 5;
+          s.mesh.scale.setScalar(s.life);
+          (s.mesh.material as THREE.MeshBasicMaterial).opacity = s.life;
+        }
+      }
+
       laneGlowMats.forEach((mat, i) => {
         laneFlashRef.current[i] = Math.max(0, laneFlashRef.current[i] - dt * 5.5);
-        mat.opacity = 0.18 + laneFlashRef.current[i] * 0.72;
+        mat.opacity = 0.16 + laneFlashRef.current[i] * 0.72;
       });
 
       eqPulseRef.current = Math.max(0, eqPulseRef.current - dt * 3.8);
       eqBars.forEach((b) => {
-        const idleWave = Math.abs(Math.sin(elapsed * 3.4 + b.phase)) * 0.65;
-        const h = b.baseH + idleWave + eqPulseRef.current * 2.2;
+        const idleWave = Math.abs(Math.sin(elapsed * 3.2 + b.phase)) * 0.55;
+        const h = b.baseH + idleWave + eqPulseRef.current * 2.1;
         b.mesh.scale.y = h;
         b.mesh.position.y = h * 0.5 - 0.05;
       });
@@ -560,15 +610,10 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
   }, [resetCounter, pressLane, showToast]);
 
   return (
-    <main className="rhythm-focus-shell" aria-label="Beat Dash 3D Focus Mode">
-      {/* Compact Fullscreen Focus Mode Top HUD (No accidental exit button while playing!) */}
+    <main className="rhythm-focus-shell" aria-label="Beat Dash 3D focus mode">
+      {/* Minimal Fullscreen Focus Mode Top Bar (No accidental exit button while playing!) */}
       <div className="rhythm-focus-hud">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: '1.35rem' }}>🎵</span>
-          <strong style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem' }}>
-            BEAT DASH
-          </strong>
-        </div>
+        <span className="rhythm-focus-title">Beat Dash</span>
 
         <div className="rhythm-focus-stats">
           <div className="hud-stat">
@@ -588,21 +633,21 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             type="button"
-            className="nav-icon-btn"
-            style={{ padding: '0 10px', height: 38 }}
+            className="nav-control-btn"
+            style={{ padding: '0 10px' }}
             onClick={onToggleMute}
             aria-label={muted ? 'Unmute sound' : 'Mute sound'}
           >
-            {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+            {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
           </button>
           <button
             type="button"
-            className="nav-icon-btn"
-            style={{ padding: '0 10px', height: 38 }}
+            className="nav-control-btn"
+            style={{ padding: '0 10px' }}
             onClick={onToggleTheme}
             aria-label="Toggle dark or light theme"
           >
-            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
         </div>
       </div>
@@ -613,51 +658,48 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
 
         {phase === 'waiting' && (
           <div className="float-toast">
-            <Music size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-            Tap the Glowing Start Tile or Big Colored Plate Below!
+            Tap the glowing start tile or matching plate below to begin
           </div>
         )}
 
         {toast && <div className="float-toast">{toast}</div>}
 
-        {/* Game Over Modal with BIG Exit to Arcade Hub Button (ONLY shown when game ended!) */}
+        {/* Game Over Modal with BIG Exit to Arcade Hub Button (ONLY shown when game ends!) */}
         {phase === 'gameover' && (
           <div className="arena-overlay">
             <div className="arena-modal">
-              <div className="rank-pill">
-                <Trophy size={16} />
+              <div className="rank-line">
                 {points >= 800
-                  ? '🌟 DANCE SUPERSTAR!'
+                  ? 'Rhythm master'
                   : points >= 350
-                    ? '🔥 RHYTHM PRO!'
-                    : '🎵 GROOVE ROOKIE!'}
+                    ? 'Tempo runner'
+                    : 'Run complete'}
               </div>
-              <div className="big-metric">{points} PTS</div>
+              <div className="big-metric">{points} pts</div>
               <p>
                 {failReason}
                 <br />
-                <Flame size={15} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                Tiles Cleared: <strong>{tilesCleared}</strong> • Best Combo:{' '}
-                <strong>{bestCombo}x</strong> • Top Speed: <strong>{speedMult.toFixed(1)}x</strong>
+                {tilesCleared} tiles cleared, {bestCombo}x best combo, {speedMult.toFixed(1)}x top
+                speed.
               </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="modal-actions">
                 <button
                   type="button"
-                  className="btn-3d btn-purple btn-hub-big"
+                  className="btn-studio btn-rhythm btn-hub-big"
                   onClick={handleRestart}
                 >
-                  <RotateCcw size={20} />
-                  Dance Again!
+                  <RotateCcw size={19} />
+                  Play again
                 </button>
                 <button
                   type="button"
-                  className="btn-3d btn-gold btn-hub-big"
+                  className="btn-studio btn-f1 btn-hub-big"
                   onClick={() => {
                     soundEngine.playClick();
                     onGoHome();
                   }}
                 >
-                  <Home size={22} />
+                  <Home size={20} />
                   Exit to Arcade Hub
                 </button>
               </div>
@@ -666,8 +708,8 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
         )}
       </div>
 
-      {/* 4 GIANT Color-Matched Full-Width Touch Plates (Zero-Misclick Mobile & PC!) */}
-      <div className="rhythm-pads" role="group" aria-label="4 Giant Dance Lane Touch Plates">
+      {/* 4 Giant Full-Width Color Touch Plates */}
+      <div className="rhythm-pads" role="group" aria-label="Four dance lane touch plates">
         {[0, 1, 2, 3].map((lane) => (
           <button
             key={lane}
@@ -678,8 +720,8 @@ export const RhythmTileGame: React.FC<RhythmTileGameProps> = ({
               pressLane(lane);
             }}
           >
-            <span>{['CYAN', 'PINK', 'GOLD', 'MINT'][lane]}</span>
-            <small>KEY {LANE_KEYS[lane]}</small>
+            <span>{['Cyan', 'Rose', 'Amber', 'Mint'][lane]}</span>
+            <small>{LANE_KEYS[lane]}</small>
           </button>
         ))}
       </div>

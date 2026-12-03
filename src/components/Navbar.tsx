@@ -1,5 +1,5 @@
-import React from 'react';
-import { Moon, Sun, Volume2, VolumeX, Zap } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { ThemeMode } from '../types';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -9,6 +9,7 @@ interface NavbarProps {
   muted: boolean;
   onToggleMute: () => void;
   onGoHome: () => void;
+  isHub: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -17,9 +18,19 @@ export const Navbar: React.FC<NavbarProps> = ({
   muted,
   onToggleMute,
   onGoHome,
+  isHub,
 }) => {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 18);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   return (
-    <header className="navbar">
+    <header className={`navbar ${isHub ? 'navbar-overlay' : ''} ${scrolled ? 'navbar-scrolled' : ''}`}>
       <div className="navbar-inner">
         <button
           type="button"
@@ -28,45 +39,45 @@ export const Navbar: React.FC<NavbarProps> = ({
             soundEngine.playClick();
             onGoHome();
           }}
-          aria-label="Go to HYPERPULSE 3D Home"
+          aria-label="Go to Hyperpulse 3D home"
         >
-          <span className="brand-orb">
-            <Zap size={22} strokeWidth={2.8} />
+          <span className="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M13.5 2L4.5 13.5H11.5L10.5 22L19.5 10.5H12.5L13.5 2Z"
+                fill="currentColor"
+              />
+            </svg>
           </span>
-          <span className="brand-text">
-            <span className="brand-title">HYPERPULSE</span>
-            <span className="brand-sub">3D Reflex Arcade</span>
-          </span>
+          <span className="brand-title">HYPERPULSE</span>
         </button>
 
         <div className="nav-actions">
           <button
             type="button"
-            className="nav-icon-btn"
+            className="nav-control-btn"
             onClick={onToggleMute}
             aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-            title={muted ? 'Sound Off' : 'Sound On'}
+            title={muted ? 'Sound off' : 'Sound on'}
           >
-            {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            <span className="nav-label-hide">{muted ? 'Muted' : 'Sound'}</span>
+            {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+            <span className="nav-label-hide">{muted ? 'Muted' : 'Audio'}</span>
           </button>
 
           <button
             type="button"
-            className="theme-toggle"
+            className="theme-switch"
             onClick={onToggleTheme}
             aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            title={`Switch to ${theme === 'dark' ? 'Light Sky' : 'Dark Neon'} Mode`}
+            title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
           >
-            <span className="theme-track-icon">
+            <span className={`theme-option ${theme === 'dark' ? 'is-active' : ''}`}>
               <Moon size={15} />
             </span>
-            <span className="theme-track-icon">
+            <span className={`theme-option ${theme === 'light' ? 'is-active' : ''}`}>
               <Sun size={15} />
             </span>
-            <span className="theme-knob">
-              {theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
-            </span>
+            <span className="theme-slider" aria-hidden="true" />
           </button>
         </div>
       </div>

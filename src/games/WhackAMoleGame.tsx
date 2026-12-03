@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Home, Play, RotateCcw, Star, Timer } from 'lucide-react';
+import { Home, Play, RotateCcw, Star } from 'lucide-react';
 import { Difficulty, ThemeMode } from '../types';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -24,31 +24,31 @@ interface LevelConfig {
 
 const LEVEL_CONFIGS: Record<Difficulty, LevelConfig> = {
   easy: {
-    label: 'EASY',
+    label: 'Easy',
     stayMs: 1520,
     spawnMs: 740,
     maxActive: 2,
     star3Sec: 12.5,
     star2Sec: 17.5,
-    desc: 'Chill speed — moles stay up longer!',
+    desc: 'Relaxed pace with longer target windows.',
   },
   medium: {
-    label: 'MEDIUM',
+    label: 'Medium',
     stayMs: 960,
     spawnMs: 500,
     maxActive: 3,
     star3Sec: 9.5,
     star2Sec: 13.5,
-    desc: 'Turbo speed — snappy pop-ups & doubles!',
+    desc: 'Faster tempo with double pop-ups.',
   },
   hard: {
-    label: 'HARD',
+    label: 'Hard',
     stayMs: 620,
     spawnMs: 320,
     maxActive: 4,
     star3Sec: 7.2,
     star2Sec: 10.5,
-    desc: 'Hyper chaos — lightning-fast moles!',
+    desc: 'Rapid bursts for sharp reflexes.',
   },
 };
 
@@ -56,10 +56,34 @@ type MolePhase = 'ready' | 'countdown' | 'playing' | 'won';
 
 interface MoleSlotState {
   state: 'down' | 'up' | 'whacked';
-  popProgress: number; // 0..1
+  popProgress: number;
   hideAt: number;
   whackTimer: number;
   isGold: boolean;
+}
+
+interface ShardParticle {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+}
+
+function buildArenaEnv(renderer: THREE.WebGLRenderer, isDark: boolean): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(isDark ? 0x101319 : 0xeff2f6);
+  const softbox = new THREE.Mesh(
+    new THREE.PlaneGeometry(20, 14),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+  );
+  softbox.position.set(0, 12, 0);
+  softbox.rotation.x = Math.PI / 2;
+  envScene.add(softbox);
+  const rt = pmrem.fromScene(envScene, 0.04);
+  pmrem.dispose();
+  return rt.texture;
 }
 
 export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome }) => {
@@ -95,6 +119,7 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
   );
   const malletAnimRef = useRef({ active: false, t: 0, x: 0, z: 0 });
   const burstsRef = useRef<{ x: number; y: number; z: number; life: number; color: number }[]>([]);
+  const spawnShardsRef = useRef<(x: number, z: number, color: number) => void>(() => {});
   const countdownTimersRef = useRef<number[]>([]);
 
   const clearCountdown = useCallback(() => {
@@ -181,17 +206,19 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         smashedRef.current = nextSmashed;
         setSmashed(nextSmashed);
 
+        const burstColor = slot.isGold ? 0xfbbf24 : 0x16c784;
         soundEngine.playMoleWhack(nextCombo, slot.isGold);
         burstsRef.current.push({
           x: holeX,
           y: 0.7,
           z: holeZ,
           life: 1.0,
-          color: slot.isGold ? 0xffd43b : 0x00f5d4,
+          color: burstColor,
         });
+        spawnShardsRef.current(holeX, holeZ, burstColor);
 
         if (nextCombo >= 3 && nextSmashed < TARGET_MOLES) {
-          showToast(`🔥 ${nextCombo}x SMASH COMBO!`);
+          showToast(`${nextCombo}x combo streak`);
         }
 
         if (nextSmashed >= TARGET_MOLES) {
@@ -210,14 +237,13 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
           y: 0.2,
           z: holeZ,
           life: 0.75,
-          color: 0xff4d6d,
+          color: 0xff4522,
         });
       }
     },
     [showToast]
   );
 
-  // Keyboard 1-9 support for PC players
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (phaseRef.current !== 'playing') return;
@@ -236,7 +262,6 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
     };
   }, [whackHole, clearCountdown]);
 
-  // Three.js 3D Mole Smash Island with Pinpoint 3-Stage Hit Detection
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -248,7 +273,6 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
       0.1,
       100
     );
-    // Steeper overhead 3D angle so rows NEVER overlap each other!
     camera.position.set(0, 8.6, 5.6);
     camera.lookAt(0, 0, 0.15);
 
@@ -256,41 +280,47 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
     container.appendChild(renderer.domElement);
 
-    const hemiLight = new THREE.HemisphereLight(0xbbeeff, 0x1e1b4b, 1.35);
+    const hemiLight = new THREE.HemisphereLight(0xf1f5f9, 0x1e2430, 1.05);
     scene.add(hemiLight);
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.75);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.85);
     dirLight.position.set(6, 12, 7);
     scene.add(dirLight);
-    const rimLight = new THREE.PointLight(0x00f5a0, 3.5, 22);
-    rimLight.position.set(-5, 4, -4);
+    const rimLight = new THREE.DirectionalLight(0x16c784, 0.65);
+    rimLight.position.set(-7, 5, -5);
     scene.add(rimLight);
 
-    // Floating 3D Island Board (widened for clean hole spacing)
-    const islandTopMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.45 });
-    const islandTop = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.55, 7.8), islandTopMat);
-    islandTop.position.y = -0.28;
+    // Sculpted Studio Floating Arena Board
+    const islandTopMat = new THREE.MeshStandardMaterial({
+      color: 0x149e6b,
+      roughness: 0.42,
+      metalness: 0.12,
+    });
+    const islandTop = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.48, 7.8), islandTopMat);
+    islandTop.position.y = -0.25;
     scene.add(islandTop);
 
-    const islandBase = new THREE.Mesh(
-      new THREE.BoxGeometry(7.3, 0.65, 7.3),
-      new THREE.MeshStandardMaterial({ color: 0x5b3a29, roughness: 0.75 })
-    );
-    islandBase.position.y = -0.82;
+    const islandBaseMat = new THREE.MeshStandardMaterial({
+      color: 0x1a1e26,
+      roughness: 0.3,
+      metalness: 0.72,
+    });
+    const islandBase = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.6, 7.5), islandBaseMat);
+    islandBase.position.y = -0.78;
     scene.add(islandBase);
 
-    const borderGlowMat = new THREE.MeshStandardMaterial({
-      color: 0x00f5a0,
-      emissive: 0x00f5a0,
-      emissiveIntensity: 0.5,
-      roughness: 0.25,
+    const borderTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      roughness: 0.22,
+      metalness: 0.85,
     });
-    const borderFrame = new THREE.Mesh(new THREE.BoxGeometry(8.05, 0.16, 8.05), borderGlowMat);
-    borderFrame.position.y = -0.52;
+    const borderFrame = new THREE.Mesh(new THREE.BoxGeometry(8.02, 0.12, 8.02), borderTrimMat);
+    borderFrame.position.y = -0.49;
     scene.add(borderFrame);
 
-    // Build 9 3D Burrows + Expressive Cartoon Moles + Tight Dynamic Hitboxes + Flat Hole Discs
+    // Build 9 Machined Burrows + Stylized Studio Moles + Pinpoint 3-Stage Hit Targets
     const moleMeshes: {
       group: THREE.Group;
       moleHitMesh: THREE.Mesh;
@@ -300,8 +330,7 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
       idx: number;
     }[] = [];
     const flatHoleDiscs: THREE.Mesh[] = [];
-
-    const helmetPalette = [0x38bdf8, 0xff3385, 0xa855f7, 0x22d3ee, 0xf97316];
+    const helmetPalette = [0x3b82f6, 0xff4522, 0x16c784, 0x06b6d4, 0xf59e0b];
 
     for (let row = 0; row < 3; row++) {
       for (let col = 0; col < 3; col++) {
@@ -309,24 +338,23 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         const hx = HOLE_COORDS[col];
         const hz = HOLE_COORDS[row];
 
-        // Dark hole pit
         const pit = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.72, 0.72, 0.08, 24),
-          new THREE.MeshStandardMaterial({ color: 0x0b0a18, roughness: 1 })
+          new THREE.CylinderGeometry(0.74, 0.74, 0.08, 32),
+          new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.95 })
         );
         pit.position.set(hx, 0.01, hz);
         scene.add(pit);
 
-        // Raised dirt/rim donut
-        const rim = new THREE.Mesh(
-          new THREE.TorusGeometry(0.74, 0.14, 12, 26),
-          new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 })
+        // Brushed Metallic Burrow Collar
+        const collar = new THREE.Mesh(
+          new THREE.TorusGeometry(0.75, 0.11, 16, 36),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.25, metalness: 0.82 })
         );
-        rim.rotation.x = Math.PI / 2;
-        rim.position.set(hx, 0.05, hz);
-        scene.add(rim);
+        collar.rotation.x = Math.PI / 2;
+        collar.position.set(hx, 0.045, hz);
+        scene.add(collar);
 
-        // ZERO-HEIGHT flat disc right on the burrow surface — NEVER blocks holes behind it!
+        // Zero-height flat surface disc (never occludes rows behind it!)
         const flatDisc = new THREE.Mesh(
           new THREE.CircleGeometry(0.92, 24),
           new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })
@@ -337,40 +365,48 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         scene.add(flatDisc);
         flatHoleDiscs.push(flatDisc);
 
-        // Cute 3D Cartoon Mole!
         const moleGroup = new THREE.Group();
         moleGroup.position.set(hx, -0.95, hz);
 
         const body = new THREE.Mesh(
-          new THREE.CapsuleGeometry(0.47, 0.56, 12, 18),
-          new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.42 })
+          new THREE.CapsuleGeometry(0.46, 0.54, 16, 24),
+          new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.38, metalness: 0.08 })
         );
         body.position.y = 0.46;
         moleGroup.add(body);
 
+        // Rounded Ears
+        const earGeo = new THREE.SphereGeometry(0.14, 14, 14);
+        const earMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.4 });
+        [-0.36, 0.36].forEach((ex) => {
+          const ear = new THREE.Mesh(earGeo, earMat);
+          ear.position.set(ex, 0.88, -0.02);
+          moleGroup.add(ear);
+        });
+
         const belly = new THREE.Mesh(
-          new THREE.SphereGeometry(0.32, 14, 14),
-          new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 })
+          new THREE.SphereGeometry(0.3, 16, 16),
+          new THREE.MeshStandardMaterial({ color: 0xe6ccb2, roughness: 0.48 })
         );
-        belly.scale.set(0.95, 1.0, 0.55);
-        belly.position.set(0, 0.35, 0.28);
+        belly.scale.set(0.95, 1.0, 0.52);
+        belly.position.set(0, 0.34, 0.28);
         moleGroup.add(belly);
 
         const snout = new THREE.Mesh(
-          new THREE.SphereGeometry(0.16, 14, 14),
-          new THREE.MeshStandardMaterial({ color: 0xff7eb6, roughness: 0.28 })
+          new THREE.SphereGeometry(0.14, 16, 16),
+          new THREE.MeshStandardMaterial({ color: 0xf4a261, roughness: 0.28 })
         );
-        snout.position.set(0, 0.63, 0.43);
+        snout.position.set(0, 0.62, 0.42);
         moleGroup.add(snout);
 
         const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.08 });
         const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-        [-0.17, 0.17].forEach((ex) => {
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 12), eyeMat);
-          eye.position.set(ex, 0.78, 0.37);
+        [-0.16, 0.16].forEach((ex) => {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 14), eyeMat);
+          eye.position.set(ex, 0.77, 0.36);
           moleGroup.add(eye);
-          const shine = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), shineMat);
-          shine.position.set(ex + 0.03, 0.81, 0.44);
+          const shine = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), shineMat);
+          shine.position.set(ex + 0.025, 0.8, 0.43);
           moleGroup.add(shine);
         });
 
@@ -378,18 +414,18 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         const helmetMat = new THREE.MeshStandardMaterial({
           color: baseCol,
           emissive: baseCol,
-          emissiveIntensity: 0.22,
-          roughness: 0.2,
-          metalness: 0.25,
+          emissiveIntensity: 0.16,
+          roughness: 0.16,
+          metalness: 0.42,
         });
         const helmet = new THREE.Mesh(
-          new THREE.SphereGeometry(0.5, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+          new THREE.SphereGeometry(0.49, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2),
           helmetMat
         );
         helmet.position.y = 0.8;
         moleGroup.add(helmet);
 
-        // Tight hit-capsule attached DIRECTLY to this mole — ONLY raycasted when this mole is UP!
+        // Tight hit-capsule attached directly to raised mole
         const moleHitMesh = new THREE.Mesh(
           new THREE.CapsuleGeometry(0.64, 0.72, 8, 12),
           new THREE.MeshBasicMaterial({ visible: false })
@@ -403,22 +439,21 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
       }
     }
 
-    // 3D Cartoon Smash Mallet!
+    // Brushed Steel + Vermilion Studio Hammer
     const mallet = new THREE.Group();
     const handle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.09, 1.25, 12),
-      new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.35 })
+      new THREE.CylinderGeometry(0.07, 0.08, 1.25, 16),
+      new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.2, metalness: 0.85 })
     );
     handle.position.y = 0.62;
     mallet.add(handle);
 
     const malletHead = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.32, 0.86, 18),
+      new THREE.CylinderGeometry(0.3, 0.3, 0.84, 24),
       new THREE.MeshStandardMaterial({
-        color: 0xff2e63,
-        emissive: 0xff2e63,
-        emissiveIntensity: 0.2,
+        color: 0xff4522,
         roughness: 0.2,
+        metalness: 0.35,
       })
     );
     malletHead.rotation.z = Math.PI / 2;
@@ -427,34 +462,66 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
     mallet.visible = false;
     scene.add(mallet);
 
-    // Expanding 3D Shockwave Ring
+    // Expanding Dual Shockwave Ring + 3D Impact Shard Particles
     const shockRingMat = new THREE.MeshBasicMaterial({
-      color: 0x00f5d4,
+      color: 0x16c784,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
     });
-    const shockRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.88, 28), shockRingMat);
+    const shockRing = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.84, 36), shockRingMat);
     shockRing.rotation.x = -Math.PI / 2;
     shockRing.position.y = 0.22;
     scene.add(shockRing);
 
+    const shardGeo = new THREE.OctahedronGeometry(0.11, 0);
+    const shards: ShardParticle[] = [];
+    spawnShardsRef.current = (x: number, z: number, color: number) => {
+      for (let i = 0; i < 9; i++) {
+        const angle = (Math.PI * 2 * i) / 9 + Math.random() * 0.4;
+        const spd = 2.6 + Math.random() * 2.4;
+        const m = new THREE.Mesh(
+          shardGeo,
+          new THREE.MeshStandardMaterial({
+            color,
+            emissive: color,
+            emissiveIntensity: 0.4,
+            roughness: 0.2,
+            transparent: true,
+            opacity: 1,
+          })
+        );
+        m.position.set(x, 0.72, z);
+        scene.add(m);
+        shards.push({
+          mesh: m,
+          vx: Math.cos(angle) * spd,
+          vy: 3.4 + Math.random() * 2.2,
+          vz: Math.sin(angle) * spd,
+          life: 1,
+        });
+      }
+    };
+
+    let envMap: THREE.Texture | null = null;
     const applyTheme = (mode: ThemeMode) => {
       const isDark = mode === 'dark';
-      scene.background = new THREE.Color(isDark ? 0x090720 : 0xd0edff);
-      scene.fog = new THREE.FogExp2(isDark ? 0x090720 : 0xd0edff, isDark ? 0.028 : 0.018);
-      islandTopMat.color.setHex(isDark ? 0x0f9b6e : 0x22c55e);
-      borderGlowMat.emissiveIntensity = isDark ? 0.65 : 0.25;
-      hemiLight.intensity = isDark ? 1.2 : 1.7;
-      dirLight.intensity = isDark ? 1.45 : 1.95;
+      scene.background = new THREE.Color(isDark ? 0x0b0d10 : 0xedf1f6);
+      scene.fog = new THREE.FogExp2(isDark ? 0x0b0d10 : 0xedf1f6, isDark ? 0.025 : 0.015);
+      envMap?.dispose();
+      envMap = buildArenaEnv(renderer, isDark);
+      scene.environment = envMap;
+
+      islandTopMat.color.setHex(isDark ? 0x0f8a5f : 0x18b377);
+      islandBaseMat.color.setHex(isDark ? 0x1a1e26 : 0xffffff);
+      borderTrimMat.color.setHex(isDark ? 0x475569 : 0xcbd5e1);
+      hemiLight.intensity = isDark ? 1.0 : 1.55;
+      dirLight.intensity = isDark ? 1.65 : 2.1;
     };
     applyTheme(themeRef.current);
     let appliedTheme = themeRef.current;
 
-    // PINPOINT 3-STAGE HIT DETECTION:
-    // 1) Raycast ONLY currently UP mole capsules (empty holes in front can NEVER steal a tap!)
-    // 2) Tight 36px screen-space proximity snap ONLY to currently UP moles
-    // 3) Flat ground-level burrow discs for exact empty-hole feedback
+    // Pinpoint 3-Stage Hit Detection
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     const projVec = new THREE.Vector3();
@@ -468,11 +535,9 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
       pointerNdc.y = -(py / rect.height) * 2 + 1;
 
       raycaster.setFromCamera(pointerNdc, camera);
-
-      // Ensure latest world transforms for moving moles
       scene.updateMatrixWorld();
 
-      // Stage 1: Check raised moles FIRST!
+      // Stage 1: Raised mole capsules FIRST
       const activeMoleCapsules: THREE.Mesh[] = [];
       slotsRef.current.forEach((slot, idx) => {
         if (slot.state === 'up' && slot.popProgress > 0.12) {
@@ -493,7 +558,7 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         }
       }
 
-      // Stage 2: Tight screen-space proximity assist ONLY for raised moles (prevents edge-of-thumb misses!)
+      // Stage 2: Tight screen-space proximity assist ONLY for raised moles
       let closestUpIdx = -1;
       let closestDistPx = 38;
       slotsRef.current.forEach((slot, idx) => {
@@ -516,7 +581,7 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         return;
       }
 
-      // Stage 3: Flat surface burrow discs (zero vertical height -> zero front-row occlusion!)
+      // Stage 3: Flat surface burrow discs
       const holeHits = raycaster.intersectObjects(flatHoleDiscs, false);
       if (holeHits.length > 0) {
         const { holeIndex, hx, hz } = holeHits[0].object.userData as {
@@ -536,7 +601,8 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
       const w = container.clientWidth;
       const h = Math.max(container.clientHeight, 1);
       camera.aspect = w / h;
-      const aspectFactor = camera.aspect < 1 ? Math.min(1.42, 1.05 / Math.max(camera.aspect, 0.55)) : 1.0;
+      const aspectFactor =
+        camera.aspect < 1 ? Math.min(1.42, 1.05 / Math.max(camera.aspect, 0.55)) : 1.0;
       camera.position.set(0, 8.6 * aspectFactor, 5.6 * aspectFactor);
       camera.lookAt(0, 0, 0.15);
       camera.updateProjectionMatrix();
@@ -599,7 +665,6 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         }
       }
 
-      // Animate all 9 3D Moles
       slotsRef.current.forEach((slot, idx) => {
         const m = moleMeshes[idx];
         const target = slot.state === 'up' ? 1 : 0;
@@ -608,7 +673,7 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
 
         if (slot.state === 'whacked') {
           slot.whackTimer -= dt;
-          m.group.scale.set(1.28, 0.45, 1.28);
+          m.group.scale.set(1.26, 0.45, 1.26);
           m.group.rotation.y += dt * 18;
           if (slot.whackTimer <= 0) {
             slot.state = 'down';
@@ -616,27 +681,26 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
           }
         } else {
           m.group.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(dt * 14, 1));
-          m.group.rotation.y = Math.sin(now * 0.004 + idx) * 0.16;
+          m.group.rotation.y = Math.sin(now * 0.0035 + idx) * 0.14;
         }
 
         if (slot.isGold && slot.state !== 'down') {
-          m.helmetMat.color.setHex(0xffd43b);
+          m.helmetMat.color.setHex(0xfbbf24);
           m.helmetMat.emissive.setHex(0xf59e0b);
-          m.helmetMat.emissiveIntensity = 0.7;
+          m.helmetMat.emissiveIntensity = 0.55;
         } else {
           const baseCol = helmetPalette[idx % helmetPalette.length];
           m.helmetMat.color.setHex(baseCol);
           m.helmetMat.emissive.setHex(baseCol);
-          m.helmetMat.emissiveIntensity = 0.2;
+          m.helmetMat.emissiveIntensity = 0.14;
         }
 
         m.group.position.y = -0.95 + slot.popProgress * 1.12;
         m.group.visible = slot.popProgress > 0.03 || slot.state === 'whacked';
       });
 
-      // Animate 3D Mallet Swing
       if (malletAnimRef.current.active) {
-        malletAnimRef.current.t += dt * 8.0;
+        malletAnimRef.current.t += dt * 8.2;
         const p = malletAnimRef.current.t;
         mallet.visible = true;
         mallet.position.set(malletAnimRef.current.x + 0.55, 0.35, malletAnimRef.current.z + 0.35);
@@ -647,7 +711,6 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         }
       }
 
-      // Animate shockwave burst ring
       if (burstsRef.current.length > 0) {
         const b = burstsRef.current[burstsRef.current.length - 1];
         b.life -= dt * 3.4;
@@ -663,6 +726,26 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         }
       }
 
+      // Animate 3D impact shard particles
+      for (let i = shards.length - 1; i >= 0; i--) {
+        const s = shards[i];
+        s.life -= dt * 2.2;
+        if (s.life <= 0) {
+          scene.remove(s.mesh);
+          (s.mesh.material as THREE.Material).dispose();
+          shards.splice(i, 1);
+        } else {
+          s.vy -= dt * 11;
+          s.mesh.position.x += s.vx * dt;
+          s.mesh.position.y += s.vy * dt;
+          s.mesh.position.z += s.vz * dt;
+          s.mesh.rotation.x += dt * 8;
+          s.mesh.rotation.y += dt * 6;
+          s.mesh.scale.setScalar(s.life);
+          (s.mesh.material as THREE.MeshStandardMaterial).opacity = s.life;
+        }
+      }
+
       renderer.render(scene, camera);
     };
 
@@ -672,6 +755,7 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
       cancelAnimationFrame(rafId);
       ro.disconnect();
       dom.removeEventListener('pointerdown', handlePointerDown);
+      envMap?.dispose();
       renderer.dispose();
       if (dom.parentNode === container) {
         container.removeChild(dom);
@@ -688,18 +772,15 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
     <main className="game-shell">
       <div className="game-hud-bar">
         <div className="hud-title-group">
-          <span style={{ fontSize: '1.65rem' }}>🔨</span>
-          <div>
-            <h1 className="hud-title">MOLE SMASH 3D</h1>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
-              Smash {TARGET_MOLES} moles as fast as you can!
-            </div>
-          </div>
+          <h1 className="hud-title">Mole Smash</h1>
+          <p className="hud-instruction">
+            Clear {TARGET_MOLES} targets as quickly as you can.
+          </p>
         </div>
 
         <div className="hud-metrics">
           <div className="hud-stat">
-            <span className="hud-stat-label">Smashed</span>
+            <span className="hud-stat-label">Cleared</span>
             <span className="hud-stat-value">
               {smashed}/{TARGET_MOLES}
             </span>
@@ -715,28 +796,31 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         </div>
       </div>
 
-      {/* Level Switcher Row */}
-      <div className="difficulty-row" role="group" aria-label="Select difficulty">
-        {(['easy', 'medium', 'hard'] as Difficulty[]).map((lvl) => (
-          <button
-            key={lvl}
-            type="button"
-            className={`diff-pill ${difficulty === lvl ? `active-${lvl}` : ''}`}
-            onClick={() => {
-              soundEngine.playClick();
-              setDifficulty(lvl);
-              difficultyRef.current = lvl;
-              if (phase === 'playing' || phase === 'countdown') {
-                startGame(lvl);
-              }
-            }}
-          >
-            {lvl === 'easy' ? '🌱 EASY' : lvl === 'medium' ? '⚡ MEDIUM' : '🔥 HARD'}
-          </button>
-        ))}
+      {/* Connected Segmented Difficulty Control */}
+      <div className="segmented-wrap">
+        <div className="segmented-control" role="radiogroup" aria-label="Difficulty level">
+          {(['easy', 'medium', 'hard'] as Difficulty[]).map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              role="radio"
+              aria-checked={difficulty === lvl}
+              className={`segment-btn ${difficulty === lvl ? `is-selected-${lvl}` : ''}`}
+              onClick={() => {
+                soundEngine.playClick();
+                setDifficulty(lvl);
+                difficultyRef.current = lvl;
+                if (phase === 'playing' || phase === 'countdown') {
+                  startGame(lvl);
+                }
+              }}
+            >
+              {LEVEL_CONFIGS[lvl].label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* 3D Whack-a-Mole Island Stage */}
       <div className="arena-stage">
         <div ref={containerRef} className="arena-canvas" />
 
@@ -745,20 +829,18 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         {phase === 'ready' && (
           <div className="arena-overlay">
             <div className="arena-modal">
-              <h2>🔨 Ready to Smash?</h2>
+              <h2>{activeCfg.label} mode</h2>
               <p>
-                <strong>{activeCfg.label} LEVEL:</strong> {activeCfg.desc}
-                <br />
-                Whack <strong>{TARGET_MOLES} moles</strong> to stop the timer!
+                {activeCfg.desc} Smash {TARGET_MOLES} targets to stop the clock.
               </p>
               <button
                 type="button"
-                className="btn-3d btn-mint"
+                className="btn-studio btn-mole"
                 style={{ width: '100%' }}
                 onClick={() => startGame()}
               >
-                <Play size={18} fill="currentColor" />
-                Start {activeCfg.label} Mode!
+                <Play size={17} fill="currentColor" />
+                Start {activeCfg.label} run
               </button>
             </div>
           </div>
@@ -766,13 +848,7 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
 
         {phase === 'countdown' && (
           <div className="arena-overlay">
-            <div
-              className="big-metric"
-              style={{
-                fontSize: '5.5rem',
-                textShadow: '0 8px 32px rgba(0,0,0,0.45)',
-              }}
-            >
+            <div className="big-metric" style={{ fontSize: '5.5rem' }}>
               {countdownNum}
             </div>
           </div>
@@ -781,52 +857,51 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         {phase === 'won' && (
           <div className="arena-overlay">
             <div className="arena-modal">
-              <div style={{ display: 'flex', justifyContent: 'center', gap: 6, marginBottom: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 6, marginBottom: 10 }}>
                 {[1, 2, 3].map((s) => (
                   <Star
                     key={s}
-                    size={32}
-                    fill={s <= earnedStars ? '#ffd43b' : 'transparent'}
+                    size={26}
+                    fill={s <= earnedStars ? '#f59e0b' : 'transparent'}
                     color={s <= earnedStars ? '#f59e0b' : '#64748b'}
                   />
                 ))}
               </div>
-              <h2>🎉 10 MOLES SMASHED!</h2>
+              <h2>10 targets cleared</h2>
               <div className="big-metric">{elapsedSec.toFixed(2)}s</div>
               <p>
-                <Timer size={15} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                Level: <strong>{activeCfg.label}</strong> • Accuracy: <strong>{accuracy}%</strong>
+                {activeCfg.label} level, {accuracy}% accuracy.
               </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <div className="modal-actions">
+                <div className="modal-actions-row">
                   <button
                     type="button"
-                    className="btn-3d btn-mint"
+                    className="btn-studio btn-mole"
                     onClick={() => startGame()}
                   >
-                    <RotateCcw size={18} />
-                    Play Again
+                    <RotateCcw size={17} />
+                    Play again
                   </button>
                   {difficulty !== 'hard' && (
                     <button
                       type="button"
-                      className="btn-3d btn-coral"
+                      className="btn-studio btn-f1"
                       onClick={() => startGame(difficulty === 'easy' ? 'medium' : 'hard')}
                     >
-                      Try {difficulty === 'easy' ? 'Medium ⚡' : 'Hard 🔥'}
+                      Try {difficulty === 'easy' ? 'Medium' : 'Hard'}
                     </button>
                   )}
                 </div>
                 <button
                   type="button"
-                  className="btn-3d btn-ghost"
+                  className="btn-studio btn-secondary"
                   style={{ width: '100%' }}
                   onClick={() => {
                     soundEngine.playClick();
                     onGoHome();
                   }}
                 >
-                  <Home size={18} />
+                  <Home size={17} />
                   Return to Arcade Hub
                 </button>
               </div>
@@ -835,17 +910,16 @@ export const WhackAMoleGame: React.FC<WhackAMoleGameProps> = ({ theme, onGoHome 
         )}
       </div>
 
-      {/* Easy-to-Reach Medium Return Button inside the game */}
       <div className="game-footer-bar">
         <button
           type="button"
-          className="btn-3d btn-ghost btn-hub-medium"
+          className="btn-studio btn-secondary btn-hub-medium"
           onClick={() => {
             soundEngine.playClick();
             onGoHome();
           }}
         >
-          <Home size={19} />
+          <Home size={18} />
           Return to Arcade Hub
         </button>
       </div>

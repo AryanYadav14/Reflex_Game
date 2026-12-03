@@ -13,14 +13,14 @@ interface FlyingStar {
   symbol: string;
 }
 
-const STAR_SYMBOLS = ['★', '✦', '✨', '⭐', '💫'];
-const ARYAN_COLORS = ['#00f5d4', '#38bdf8', '#a855f7', '#ffd43b', '#ffffff'];
-const BHAVYA_COLORS = ['#ff4d8d', '#ffd43b', '#ff8a00', '#f472b6', '#ffffff'];
+const STAR_SYMBOLS = ['★', '✦', '✧', '✶'];
+const ARYAN_COLORS = ['#ff4522', '#ff8c42', '#ffd166', '#ffffff', '#60a5fa'];
+const BHAVYA_COLORS = ['#f43f5e', '#fb7185', '#fbbf24', '#ffffff', '#34d399'];
 
 let starSeq = 0;
 
-const CREATOR_LABEL = import.meta.env.VITE_CREATOR_LABEL || 'Made with Love';
-const DEDICATION_LABEL = import.meta.env.VITE_DEDICATION_LABEL || 'Built for Reflex Champions';
+const CREATOR_LABEL = import.meta.env.VITE_CREATOR_LABEL || 'Made with care';
+const DEDICATION_LABEL = import.meta.env.VITE_DEDICATION_LABEL || 'Built for reflex champions';
 
 export const CreditFooter: React.FC = () => {
   const [stars, setStars] = useState<FlyingStar[]>([]);
@@ -34,7 +34,7 @@ export const CreditFooter: React.FC = () => {
     soundEngine.playStarBurst();
 
     setBouncing(who);
-    window.setTimeout(() => setBouncing((cur) => (cur === who ? null : cur)), 340);
+    window.setTimeout(() => setBouncing((cur) => (cur === who ? null : cur)), 280);
 
     const rect = e.currentTarget.getBoundingClientRect();
     const originX = e.clientX || rect.left + rect.width / 2;
@@ -42,31 +42,30 @@ export const CreditFooter: React.FC = () => {
     const palette = who === 'aryan' ? ARYAN_COLORS : BHAVYA_COLORS;
 
     const batch: FlyingStar[] = [];
-    const count = 20;
+    const count = 22;
     for (let i = 0; i < count; i++) {
-      // Fan stars upward and outward all around!
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-      const dist = 55 + Math.random() * 115;
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.42;
+      const dist = 58 + Math.random() * 120;
       const dx = Math.cos(angle) * dist;
-      const dy = Math.sin(angle) * dist - 36;
+      const dy = Math.sin(angle) * dist - 42;
       batch.push({
         id: ++starSeq,
         x: originX,
         y: originY,
         dx: `${dx.toFixed(1)}px`,
         dy: `${dy.toFixed(1)}px`,
-        rot: `${Math.round((Math.random() - 0.5) * 540)}deg`,
-        size: 16 + Math.round(Math.random() * 14),
+        rot: `${Math.round((Math.random() - 0.5) * 480)}deg`,
+        size: 14 + Math.round(Math.random() * 13),
         color: palette[Math.floor(Math.random() * palette.length)],
         symbol: STAR_SYMBOLS[Math.floor(Math.random() * STAR_SYMBOLS.length)],
       });
     }
 
-    setStars((prev) => [...prev.slice(-60), ...batch]);
+    setStars((prev) => [...prev.slice(-66), ...batch]);
     const ids = new Set(batch.map((s) => s.id));
     window.setTimeout(() => {
       setStars((prev) => prev.filter((s) => !ids.has(s.id)));
-    }, 950);
+    }, 920);
   };
 
   return (
@@ -75,27 +74,27 @@ export const CreditFooter: React.FC = () => {
         <div className="credit-footer-inner">
           <button
             type="button"
-            className={`credit-pill credit-aryan ${bouncing === 'aryan' ? 'credit-pop' : ''}`}
+            className={`credit-signature credit-primary ${bouncing === 'aryan' ? 'credit-pop' : ''}`}
             onPointerDown={(e) => throwStars(e, 'aryan')}
-            title="Tap to throw stars!"
+            title="Tap to throw stars"
           >
-            <span className="credit-sparkle" aria-hidden="true">⚡</span>
+            <span className="credit-dot" aria-hidden="true" />
             <span>{CREATOR_LABEL}</span>
-            <span className="credit-sparkle" aria-hidden="true">★</span>
           </button>
+
+          <span className="credit-divider" aria-hidden="true">/</span>
 
           <button
             type="button"
-            className={`credit-pill credit-bhavya ${bouncing === 'bhavya' ? 'credit-pop' : ''}`}
+            className={`credit-signature credit-warm ${bouncing === 'bhavya' ? 'credit-pop' : ''}`}
             onPointerDown={(e) => throwStars(e, 'bhavya')}
-            title="Tap to throw stars!"
+            title="Tap to throw stars"
           >
-            <span className="credit-sparkle" aria-hidden="true">💖</span>
+            <span className="credit-dot" aria-hidden="true" />
             <span>{DEDICATION_LABEL}</span>
-            <span className="credit-sparkle" aria-hidden="true">✨</span>
           </button>
         </div>
-        <div className="credit-hint">Tap the badges to burst stars! ✨</div>
+        <p className="credit-caption">Tap either signature to launch stars</p>
       </footer>
 
       <div className="star-shower-layer" aria-hidden="true">
@@ -109,7 +108,7 @@ export const CreditFooter: React.FC = () => {
                 top: s.y,
                 fontSize: `${s.size}px`,
                 color: s.color,
-                textShadow: `0 0 12px ${s.color}, 0 0 22px ${s.color}`,
+                textShadow: `0 0 10px ${s.color}`,
                 '--dx': s.dx,
                 '--dy': s.dy,
                 '--rot': s.rot,

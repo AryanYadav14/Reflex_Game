@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Flag, Home, RotateCcw, Trophy, Zap } from 'lucide-react';
+import { Flag, Home, RotateCcw, Zap } from 'lucide-react';
 import { ThemeMode } from '../types';
 import { soundEngine } from '../audio/soundEngine';
 
@@ -11,40 +11,61 @@ interface F1ReactionGameProps {
 
 type RacePhase = 'idle' | 'arming' | 'go' | 'result' | 'false_start';
 
-function getSpeedRank(ms: number): { label: string; emoji: string; message: string } {
+function getSpeedRank(ms: number): { label: string; message: string } {
   if (ms < 190) {
     return {
-      label: 'LIGHTNING LEGEND',
-      emoji: '⚡',
-      message: 'Unbelievable! Faster than a real Formula 1 world champion!',
+      label: 'Lightning reflex',
+      message: 'Faster than a championship grid start.',
     };
   }
   if (ms < 245) {
     return {
-      label: 'F1 CHAMPION',
-      emoji: '🏆',
-      message: 'Pro racing reflexes! Your fingers launched like a rocket!',
+      label: 'Pro grid start',
+      message: 'Sharp reaction speed right off the lights.',
     };
   }
   if (ms < 310) {
     return {
-      label: 'TURBO RACER',
-      emoji: '🏎️',
-      message: 'Awesome speed! One more race and you will break 240 ms!',
+      label: 'Turbo racer',
+      message: 'Strong launch. Try one more run to dip under 240 ms.',
     };
   }
   if (ms < 400) {
     return {
-      label: 'SPEED ROOKIE',
-      emoji: '🚀',
-      message: 'Nice launch! Listen closely to the 5th beep and get ready!',
+      label: 'Speed rookie',
+      message: 'Listen closely after the fifth beep and get ready.',
     };
   }
   return {
-    label: 'WARMING UP',
-    emoji: '🔥',
-    message: 'Good warm-up! Keep your thumb hovering right over the button!',
+    label: 'Warming up',
+    message: 'Keep your thumb ready right over the launch pad.',
   };
+}
+
+function buildTrackEnv(renderer: THREE.WebGLRenderer, isDark: boolean): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(isDark ? 0x0f1218 : 0xeef2f7);
+
+  const overhead = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+  );
+  overhead.position.set(0, 12, 0);
+  overhead.rotation.x = Math.PI / 2;
+  envScene.add(overhead);
+
+  const warmSide = new THREE.Mesh(
+    new THREE.PlaneGeometry(16, 10),
+    new THREE.MeshBasicMaterial({ color: isDark ? 0xff5a36 : 0xffe4d6, side: THREE.DoubleSide })
+  );
+  warmSide.position.set(12, 5, 0);
+  warmSide.lookAt(0, 0, 0);
+  envScene.add(warmSide);
+
+  const rt = pmrem.fromScene(envScene, 0.04);
+  pmrem.dispose();
+  return rt.texture;
 }
 
 export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome }) => {
@@ -57,7 +78,6 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
   const [lastMs, setLastMs] = useState<number | null>(null);
   const [sessionTimes, setSessionTimes] = useState<number[]>([]);
 
-  // Mutable refs for zero-lag animation & timing
   const phaseRef = useRef<RacePhase>('idle');
   const litLightsRef = useRef(0);
   const goTimestampRef = useRef(0);
@@ -80,7 +100,6 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
     setLitLights(0);
     setLastMs(null);
 
-    // Illuminate 5 F1 red light columns one by one with crisp race beeps!
     for (let i = 1; i <= 5; i++) {
       const tId = window.setTimeout(() => {
         if (phaseRef.current !== 'arming') return;
@@ -91,7 +110,6 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
       timersRef.current.push(tId);
     }
 
-    // Random suspense delay after 5th red light turns ON (0.65s - 2.65s)
     const randomHold = 650 + Math.random() * 2000;
     const goTimer = window.setTimeout(() => {
       if (phaseRef.current !== 'arming') return;
@@ -115,7 +133,6 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
     }
 
     if (current === 'arming') {
-      // Jump Start / False Start!
       clearAllTimers();
       phaseRef.current = 'false_start';
       litLightsRef.current = 5;
@@ -131,7 +148,7 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
       setPhase('result');
       setLastMs(reactionMs);
       setSessionTimes((prev) => [...prev.slice(-4), reactionMs]);
-      carLaunchRef.current = { active: true, speed: 0.55, z: 2.35 };
+      carLaunchRef.current = { active: true, speed: 0.65, z: 2.35 };
       soundEngine.playF1CarZoom();
       if (reactionMs < 260) {
         window.setTimeout(() => soundEngine.playVictory(), 220);
@@ -139,7 +156,6 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
     }
   }, [clearAllTimers, startSequence]);
 
-  // Keyboard Spacebar support for PC players
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' && !e.repeat) {
@@ -154,251 +170,295 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
     };
   }, [handleTrigger, clearAllTimers]);
 
-  // Three.js 3D F1 Circuit + 5-Light Gantry + Animated Formula Car
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(
-      50,
+      48,
       container.clientWidth / Math.max(container.clientHeight, 1),
       0.1,
-      140
+      150
     );
-    camera.position.set(0, 3.0, 8.2);
-    camera.lookAt(0, 1.5, -2.5);
+    camera.position.set(0, 2.95, 8.3);
+    camera.lookAt(0, 1.45, -2.5);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
     container.appendChild(renderer.domElement);
 
-    const hemiLight = new THREE.HemisphereLight(0x88ccff, 0x161233, 1.3);
+    const hemiLight = new THREE.HemisphereLight(0xf1f5f9, 0x181c24, 1.05);
     scene.add(hemiLight);
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.85);
     dirLight.position.set(7, 14, 9);
     scene.add(dirLight);
-    const gantryGlowLight = new THREE.PointLight(0xff1e42, 0, 16);
-    gantryGlowLight.position.set(0, 3.4, -1.2);
+    const gantryGlowLight = new THREE.PointLight(0xff3322, 0, 18);
+    gantryGlowLight.position.set(0, 3.4, -1.0);
     scene.add(gantryGlowLight);
 
-    // Ground & Track
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0x12102c, roughness: 0.9 });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(110, 140), groundMat);
+    // Architectural Track & Ground
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x0f1218, roughness: 0.9 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 150), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.02, -30);
     scene.add(ground);
 
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e2236, roughness: 0.72, metalness: 0.15 });
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 130), roadMat);
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.65, metalness: 0.2 });
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 136), roadMat);
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0, -35);
     scene.add(road);
 
-    // Checkered Start Line + Glowing Curbs
-    const curbColors = [0xff2442, 0xffffff];
+    // Motorsport Curbs
+    const curbColors = [0xff4522, 0xf1f5f9];
     for (let i = 0; i < 34; i++) {
       const col = curbColors[i % 2];
       const curbMat = new THREE.MeshStandardMaterial({
         color: col,
-        emissive: col === 0xff2442 ? 0xff2442 : 0x38bdf8,
-        emissiveIntensity: 0.2,
-        roughness: 0.4,
+        roughness: 0.38,
+        metalness: 0.15,
       });
       [-3.85, 3.85].forEach((cx) => {
-        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 2.0), curbMat);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.1, 2.0), curbMat);
         curb.position.set(cx, 0.05, 8 - i * 2.3);
         scene.add(curb);
       });
     }
 
-    // White Start Grid Box
+    // Precision Start Grid Line
     const startStripe = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.8, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.25 })
+      new THREE.PlaneGeometry(6.8, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
     );
     startStripe.rotation.x = -Math.PI / 2;
     startStripe.position.set(0, 0.015, 0.4);
     scene.add(startStripe);
 
-    // 3D Overhead F1 Starting Gantry
+    // Anodized Carbon Overhead 5-Light F1 Gantry
     const gantry = new THREE.Group();
     gantry.position.set(0, 0, -1.8);
     scene.add(gantry);
 
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.35 });
-    [-4.3, 4.3].forEach((px) => {
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 5.2, 0.42), pillarMat);
+    const carbonMat = new THREE.MeshStandardMaterial({
+      color: 0x202530,
+      metalness: 0.78,
+      roughness: 0.28,
+    });
+    [-4.35, 4.35].forEach((px) => {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.2, 18), carbonMat);
       pillar.position.set(px, 2.6, 0);
       gantry.add(pillar);
     });
 
-    const truss = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.45, 0.52), pillarMat);
+    const truss = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.36, 0.48), carbonMat);
     truss.position.set(0, 4.95, 0);
     gantry.add(truss);
 
-    // 5 Dual-LED F1 Light Pods!
     const podBulbMats: THREE.MeshStandardMaterial[][] = [];
     const podGoRings: THREE.MeshStandardMaterial[] = [];
 
     for (let i = 0; i < 5; i++) {
       const x = -2.6 + i * 1.3;
       const housing = new THREE.Mesh(
-        new THREE.BoxGeometry(0.92, 1.85, 0.56),
-        new THREE.MeshStandardMaterial({ color: 0x0b0f1e, roughness: 0.35, metalness: 0.5 })
+        new THREE.BoxGeometry(0.88, 1.82, 0.52),
+        new THREE.MeshStandardMaterial({ color: 0x101319, roughness: 0.28, metalness: 0.65 })
       );
-      housing.position.set(x, 3.72, 0.12);
+      housing.position.set(x, 3.72, 0.1);
       gantry.add(housing);
 
-      // Decorative neon/green ring around pod
       const ringMat = new THREE.MeshStandardMaterial({
-        color: 0x334155,
-        emissive: 0x00ff88,
+        color: 0x2c3340,
+        emissive: 0x16c784,
         emissiveIntensity: 0,
       });
       podGoRings.push(ringMat);
-      const topStrip = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.12, 0.6), ringMat);
-      topStrip.position.set(x, 4.55, 0.14);
+      const topStrip = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.09, 0.56), ringMat);
+      topStrip.position.set(x, 4.54, 0.12);
       gantry.add(topStrip);
 
-      // 2 bright red LED pods per column (classic F1 layout!)
       const colMats: THREE.MeshStandardMaterial[] = [];
       [4.05, 3.35].forEach((ly) => {
         const bulbMat = new THREE.MeshStandardMaterial({
-          color: 0x2a0810,
-          emissive: 0xff1133,
-          emissiveIntensity: 0.05,
-          roughness: 0.15,
+          color: 0x260b0b,
+          emissive: 0xff2b1a,
+          emissiveIntensity: 0.04,
+          roughness: 0.14,
+          metalness: 0.2,
         });
         colMats.push(bulbMat);
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 20), bulbMat);
-        bulb.position.set(x, ly, 0.36);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 24), bulbMat);
+        bulb.position.set(x, ly, 0.34);
         gantry.add(bulb);
       });
       podBulbMats.push(colMats);
     }
 
-    // Sleek 3D Formula Race Car waiting at the start line!
+    // Sculpted Studio Aero Formula Race Car
     const car = new THREE.Group();
     car.position.set(0, 0, 2.35);
     scene.add(car);
 
-    const redBodyMat = new THREE.MeshStandardMaterial({
-      color: 0xff2244,
-      roughness: 0.2,
+    const paintMat = new THREE.MeshStandardMaterial({
+      color: 0xff3b22,
+      roughness: 0.16,
       metalness: 0.45,
     });
-    const accentMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.25,
-      metalness: 0.2,
+    const alloyMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.15,
+      metalness: 0.85,
     });
-    const darkMat = new THREE.MeshStandardMaterial({
-      color: 0x111827,
-      roughness: 0.3,
-      metalness: 0.7,
+    const darkCarbonMat = new THREE.MeshStandardMaterial({
+      color: 0x13161d,
+      roughness: 0.28,
+      metalness: 0.72,
     });
 
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.4, 2.7), redBodyMat);
-    chassis.position.set(0, 0.36, 0);
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.34, 2.68), paintMat);
+    chassis.position.set(0, 0.34, 0);
     car.add(chassis);
 
-    const noseCone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.35, 8), redBodyMat);
+    // Sculpted Sidepods
+    [-0.56, 0.56].forEach((sx) => {
+      const sidepod = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 1.35), paintMat);
+      sidepod.position.set(sx, 0.31, 0.14);
+      car.add(sidepod);
+    });
+
+    const noseCone = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.42, 10), paintMat);
     noseCone.rotation.x = -Math.PI / 2;
-    noseCone.position.set(0, 0.3, -1.95);
+    noseCone.position.set(0, 0.29, -2.0);
     car.add(noseCone);
 
-    const frontWing = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.46), accentMat);
-    frontWing.position.set(0, 0.18, -2.25);
+    const frontWing = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.09, 0.44), darkCarbonMat);
+    frontWing.position.set(0, 0.16, -2.28);
     car.add(frontWing);
 
-    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.38, 18, 18), darkMat);
-    cockpit.scale.set(1, 0.72, 1.35);
-    cockpit.position.set(0, 0.62, 0.05);
+    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 20), darkCarbonMat);
+    cockpit.scale.set(0.95, 0.7, 1.38);
+    cockpit.position.set(0, 0.56, 0.05);
     car.add(cockpit);
 
+    // Halo safety bar
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.042, 12, 24, Math.PI), darkCarbonMat);
+    halo.position.set(0, 0.62, -0.05);
+    car.add(halo);
+
     const driverHelmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 16, 16),
-      new THREE.MeshStandardMaterial({ color: 0xffd43b, roughness: 0.15, metalness: 0.35 })
+      new THREE.SphereGeometry(0.2, 20, 20),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.12, metalness: 0.35 })
     );
-    driverHelmet.position.set(0, 0.78, 0.15);
+    driverHelmet.position.set(0, 0.72, 0.18);
     car.add(driverHelmet);
 
-    const rearWing = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.16, 0.52), accentMat);
-    rearWing.position.set(0, 0.92, 1.25);
+    const rearWing = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.11, 0.48), alloyMat);
+    rearWing.position.set(0, 0.9, 1.24);
     car.add(rearWing);
 
-    const rearWingEndL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.55), redBodyMat);
-    rearWingEndL.position.set(-0.88, 0.72, 1.25);
-    car.add(rearWingEndL);
-    const rearWingEndR = rearWingEndL.clone();
-    rearWingEndR.position.x = 0.88;
-    car.add(rearWingEndR);
+    [-0.86, 0.86].forEach((rx) => {
+      const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.54, 0.52), paintMat);
+      endplate.position.set(rx, 0.7, 1.24);
+      car.add(endplate);
+    });
 
-    // 4 F1 Tires
+    // Rear F1 Rain Light
+    const rainLight = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.16, 0.06),
+      new THREE.MeshBasicMaterial({ color: 0xff3b22 })
+    );
+    rainLight.position.set(0, 0.34, 1.38);
+    car.add(rainLight);
+
     const wheelMeshes: THREE.Mesh[] = [];
-    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.36, 20);
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.36, 24);
+    const rimGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.38, 18);
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.85 });
     [
-      [-0.78, 0.32, -1.15],
-      [0.78, 0.32, -1.15],
-      [-0.84, 0.36, 0.92],
-      [0.84, 0.36, 0.92],
+      [-0.82, 0.32, -1.18],
+      [0.82, 0.32, -1.18],
+      [-0.88, 0.36, 0.94],
+      [0.88, 0.36, 0.94],
     ].forEach(([wx, wy, wz]) => {
       const wheel = new THREE.Mesh(wheelGeo, tireMat);
       wheel.rotation.z = Math.PI / 2;
       wheel.position.set(wx, wy, wz);
       car.add(wheel);
       wheelMeshes.push(wheel);
+
+      const rim = new THREE.Mesh(rimGeo, alloyMat);
+      rim.rotation.z = Math.PI / 2;
+      rim.position.set(wx, wy, wz);
+      car.add(rim);
     });
 
-    // Turbo Exhaust Flame Cone (blasts out when car launches!)
+    // Dual Exhaust Jet Flame
     const flameMat = new THREE.MeshBasicMaterial({
-      color: 0x00f5d4,
+      color: 0xff8c42,
       transparent: true,
       opacity: 0,
     });
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.8, 12), flameMat);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.9, 14), flameMat);
     flame.rotation.x = Math.PI / 2;
-    flame.position.set(0, 0.35, 2.15);
+    flame.position.set(0, 0.34, 2.25);
     car.add(flame);
 
-    // Speed Tunnel Arches along distance
-    const arches: THREE.Mesh[] = [];
+    // Subtle Architectural Track Arches
+    const archMat = new THREE.MeshStandardMaterial({
+      color: 0x3b4252,
+      roughness: 0.3,
+      metalness: 0.78,
+    });
     for (let i = 0; i < 6; i++) {
-      const arch = new THREE.Mesh(
-        new THREE.TorusGeometry(5.8, 0.11, 10, 40, Math.PI),
-        new THREE.MeshStandardMaterial({
-          color: 0x38bdf8,
-          emissive: 0x00f5d4,
-          emissiveIntensity: 0.45,
-        })
-      );
-      arch.position.set(0, 0, -10 - i * 11);
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(6.0, 0.08, 12, 48, Math.PI), archMat);
+      arch.position.set(0, 0, -11 - i * 12);
       scene.add(arch);
-      arches.push(arch);
     }
 
+    // 3D Speed Streaks on Launch
+    const streakCount = 24;
+    const streaks: THREE.Mesh[] = [];
+    const streakMat = new THREE.MeshBasicMaterial({
+      color: 0xff8c42,
+      transparent: true,
+      opacity: 0,
+    });
+    for (let i = 0; i < streakCount; i++) {
+      const s = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 2.4), streakMat);
+      s.position.set((Math.random() - 0.5) * 8, 0.3 + Math.random() * 3.5, -Math.random() * 28);
+      scene.add(s);
+      streaks.push(s);
+    }
+
+    let envMap: THREE.Texture | null = null;
     const applyTheme = (mode: ThemeMode) => {
       const isDark = mode === 'dark';
-      scene.background = new THREE.Color(isDark ? 0x09071f : 0xcce9ff);
-      scene.fog = new THREE.FogExp2(isDark ? 0x09071f : 0xcce9ff, isDark ? 0.022 : 0.016);
-      groundMat.color.setHex(isDark ? 0x100d29 : 0x6ee7b7);
-      roadMat.color.setHex(isDark ? 0x1d2138 : 0x334155);
-      hemiLight.intensity = isDark ? 1.15 : 1.75;
-      dirLight.intensity = isDark ? 1.35 : 2.0;
+      scene.background = new THREE.Color(isDark ? 0x0b0d10 : 0xedf1f6);
+      scene.fog = new THREE.FogExp2(isDark ? 0x0b0d10 : 0xedf1f6, isDark ? 0.019 : 0.013);
+      envMap?.dispose();
+      envMap = buildTrackEnv(renderer, isDark);
+      scene.environment = envMap;
+
+      groundMat.color.setHex(isDark ? 0x0e1116 : 0xdce4ee);
+      roadMat.color.setHex(isDark ? 0x1a1e26 : 0x384152);
+      archMat.color.setHex(isDark ? 0x3b4252 : 0x94a3b8);
+      hemiLight.intensity = isDark ? 1.0 : 1.55;
+      dirLight.intensity = isDark ? 1.65 : 2.1;
     };
     applyTheme(themeRef.current);
     let appliedTheme = themeRef.current;
 
+    let baseCamZ = 8.3;
     const handleResize = () => {
       if (!container) return;
       const w = container.clientWidth;
       const h = Math.max(container.clientHeight, 1);
       camera.aspect = w / h;
-      camera.position.z = w < 520 ? 9.8 : 8.2;
+      baseCamZ = w < 520 ? 9.9 : 8.3;
+      camera.position.z = baseCamZ;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
@@ -422,65 +482,72 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
       const curPhase = phaseRef.current;
       const curLit = litLightsRef.current;
 
-      // Update 5 F1 gantry lights
+      // Subtle cinematic camera push-in during arming suspense
+      const targetCamZ =
+        curPhase === 'arming' ? baseCamZ - 0.55 : curPhase === 'go' ? baseCamZ - 0.75 : baseCamZ;
+      camera.position.z += (targetCamZ - camera.position.z) * Math.min(dt * 3.5, 1);
+      camera.lookAt(0, 1.45, -2.5);
+
       podBulbMats.forEach((col, idx) => {
         const isOn = idx < curLit;
         col.forEach((mat) => {
-          mat.color.setHex(isOn ? 0xff2244 : 0x260812);
-          mat.emissive.setHex(0xff1133);
-          mat.emissiveIntensity = isOn ? 3.2 : 0.04;
+          mat.color.setHex(isOn ? 0xff2b1a : 0x260b0b);
+          mat.emissive.setHex(0xff2b1a);
+          mat.emissiveIntensity = isOn ? 3.4 : 0.04;
         });
       });
 
       podGoRings.forEach((mat) => {
         if (curPhase === 'go' || curPhase === 'result') {
-          mat.color.setHex(0x22ff99);
-          mat.emissive.setHex(0x00ff88);
+          mat.color.setHex(0x16c784);
+          mat.emissive.setHex(0x16c784);
           mat.emissiveIntensity = 2.6;
         } else if (curPhase === 'false_start') {
-          mat.color.setHex(0xffaa00);
-          mat.emissive.setHex(0xff6600);
-          mat.emissiveIntensity = Math.sin(elapsed * 22) > 0 ? 2.5 : 0.2;
+          mat.color.setHex(0xf59e0b);
+          mat.emissive.setHex(0xf59e0b);
+          mat.emissiveIntensity = Math.sin(elapsed * 20) > 0 ? 2.4 : 0.2;
         } else {
-          mat.color.setHex(0x334155);
+          mat.color.setHex(0x2c3340);
           mat.emissiveIntensity = 0;
         }
       });
 
       if (curPhase === 'go') {
-        gantryGlowLight.color.setHex(0x00ff88);
-        gantryGlowLight.intensity = 6;
+        gantryGlowLight.color.setHex(0x16c784);
+        gantryGlowLight.intensity = 5.5;
       } else if (curLit > 0) {
-        gantryGlowLight.color.setHex(0xff1133);
-        gantryGlowLight.intensity = 1.4 * curLit;
+        gantryGlowLight.color.setHex(0xff2b1a);
+        gantryGlowLight.intensity = 1.35 * curLit;
       } else {
         gantryGlowLight.intensity = 0;
       }
 
-      // Car idle engine rumble vs turbo blast-off!
       if (carLaunchRef.current.active) {
-        carLaunchRef.current.speed += dt * 42;
+        carLaunchRef.current.speed += dt * 46;
         carLaunchRef.current.z -= carLaunchRef.current.speed * dt;
         car.position.z = carLaunchRef.current.z;
         car.position.y = 0;
-        flameMat.opacity = 0.92;
-        flame.scale.set(1 + Math.sin(elapsed * 50) * 0.2, 1.3 + Math.random() * 0.7, 1);
-        wheelMeshes.forEach((w) => (w.rotation.x -= dt * 36));
-        if (car.position.z < -58) {
+        flameMat.opacity = 0.9;
+        flame.scale.set(1 + Math.sin(elapsed * 55) * 0.18, 1.35 + Math.random() * 0.65, 1);
+        wheelMeshes.forEach((w) => (w.rotation.x -= dt * 38));
+
+        streakMat.opacity = 0.55;
+        streaks.forEach((s) => {
+          s.position.z += dt * 42;
+          if (s.position.z > 8) s.position.z = -32;
+        });
+
+        if (car.position.z < -62) {
           carLaunchRef.current.active = false;
         }
       } else {
         car.position.z = 2.35;
-        const revIntensity = curPhase === 'arming' ? 0.028 : curPhase === 'go' ? 0.042 : 0.008;
+        const revIntensity = curPhase === 'arming' ? 0.022 : curPhase === 'go' ? 0.036 : 0.006;
         car.position.y = Math.sin(elapsed * 42) * revIntensity;
-        car.position.x = Math.sin(elapsed * 28) * revIntensity * 0.4;
-        flameMat.opacity = curPhase === 'go' ? 0.45 : 0;
+        car.position.x = Math.sin(elapsed * 28) * revIntensity * 0.35;
+        flameMat.opacity = curPhase === 'go' ? 0.38 : 0;
+        streakMat.opacity = Math.max(0, streakMat.opacity - dt * 2.5);
       }
-
-      arches.forEach((a, i) => {
-        const m = a.material as THREE.MeshStandardMaterial;
-        m.emissiveIntensity = 0.35 + Math.sin(elapsed * 3 - i * 0.6) * 0.22;
-      });
 
       renderer.render(scene, camera);
     };
@@ -490,6 +557,7 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      envMap?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -517,13 +585,10 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
     <main className="game-shell">
       <div className="game-hud-bar">
         <div className="hud-title-group">
-          <span style={{ fontSize: '1.65rem' }}>🏎️</span>
-          <div>
-            <h1 className="hud-title">TURBO LIGHTS — F1 Reflex</h1>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
-              Wait for all 5 red lights to go OUT, then tap instantly!
-            </div>
-          </div>
+          <h1 className="hud-title">Turbo Lights</h1>
+          <p className="hud-instruction">
+            Wait for all five red lights to extinguish, then launch immediately.
+          </p>
         </div>
 
         <div className="hud-metrics">
@@ -533,66 +598,57 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
           </div>
           <div className="hud-stat">
             <span className="hud-stat-label">Best</span>
-            <span className="hud-stat-value">{bestMs !== null ? `${bestMs}ms` : '--'}</span>
+            <span className="hud-stat-value">{bestMs !== null ? `${bestMs} ms` : '--'}</span>
           </div>
           <div className="hud-stat">
             <span className="hud-stat-label">Avg</span>
-            <span className="hud-stat-value">{avgMs !== null ? `${avgMs}ms` : '--'}</span>
+            <span className="hud-stat-value">{avgMs !== null ? `${avgMs} ms` : '--'}</span>
           </div>
         </div>
       </div>
 
-      {/* 3D F1 Racetrack & 5-Light Gantry Stage */}
       <div
         className="arena-stage"
         onPointerDown={(e) => {
-          // Clicking anywhere on the 3D track also triggers for lightning-fast mobile response!
           if ((e.target as HTMLElement).closest('button')) return;
           handleTrigger();
         }}
         role="button"
         tabIndex={0}
-        aria-label="F1 Reaction Arena — Tap when lights turn off"
+        aria-label="F1 reaction arena. Tap when lights turn off."
       >
         <div ref={containerRef} className="arena-canvas" />
 
         {phase === 'go' && (
-          <div className="float-toast" style={{ background: 'linear-gradient(90deg,#059669,#10b981)' }}>
-            🟢 LIGHTS OUT — TAP NOW!!
-          </div>
+          <div className="float-toast toast-go">Lights out. Tap now!</div>
         )}
 
         {phase === 'arming' && (
-          <div className="float-toast" style={{ background: 'linear-gradient(90deg,#dc2626,#e11d48)' }}>
-            🔴 HOLD STEADY... LISTEN TO THE BEEPS!
-          </div>
+          <div className="float-toast toast-arm">Hold steady. Listen to the beeps.</div>
         )}
 
         {phase === 'result' && lastMs !== null && rank && (
           <div className="arena-overlay">
             <div className="arena-modal" onPointerDown={(e) => e.stopPropagation()}>
-              <div className="rank-pill">
-                <Trophy size={16} />
-                {rank.emoji} {rank.label}
-              </div>
+              <div className="rank-line">{rank.label}</div>
               <div className="big-metric">{lastMs} ms</div>
               <p>{rank.message}</p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="modal-actions">
                 <button
                   type="button"
-                  className="btn-3d btn-coral"
+                  className="btn-studio btn-f1"
                   style={{ width: '100%' }}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     startSequence();
                   }}
                 >
-                  <RotateCcw size={18} />
-                  Race Again!
+                  <RotateCcw size={17} />
+                  Race again
                 </button>
                 <button
                   type="button"
-                  className="btn-3d btn-ghost"
+                  className="btn-studio btn-secondary"
                   style={{ width: '100%' }}
                   onPointerDown={(e) => {
                     e.stopPropagation();
@@ -600,7 +656,7 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
                     onGoHome();
                   }}
                 >
-                  <Home size={18} />
+                  <Home size={17} />
                   Return to Arcade Hub
                 </button>
               </div>
@@ -611,26 +667,24 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
         {phase === 'false_start' && (
           <div className="arena-overlay">
             <div className="arena-modal" onPointerDown={(e) => e.stopPropagation()}>
-              <h2>⚠️ JUMP START!</h2>
-              <p>
-                Whoa, too early! Wait until all 5 red lights snap OFF before tapping!
-              </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <h2>Jump start</h2>
+              <p>Too early. Wait until all five red lights snap off before tapping.</p>
+              <div className="modal-actions">
                 <button
                   type="button"
-                  className="btn-3d btn-gold"
+                  className="btn-studio btn-f1"
                   style={{ width: '100%' }}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     startSequence();
                   }}
                 >
-                  <RotateCcw size={18} />
-                  Try Again!
+                  <RotateCcw size={17} />
+                  Try again
                 </button>
                 <button
                   type="button"
-                  className="btn-3d btn-ghost"
+                  className="btn-studio btn-secondary"
                   style={{ width: '100%' }}
                   onPointerDown={(e) => {
                     e.stopPropagation();
@@ -638,7 +692,7 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
                     onGoHome();
                   }}
                 >
-                  <Home size={18} />
+                  <Home size={17} />
                   Return to Arcade Hub
                 </button>
               </div>
@@ -647,7 +701,6 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
         )}
       </div>
 
-      {/* Giant Ultra-Low-Latency Launch Pad Button */}
       <button
         type="button"
         className={`f1-launch-pad ${padStateClass}`}
@@ -659,51 +712,50 @@ export const F1ReactionGame: React.FC<F1ReactionGameProps> = ({ theme, onGoHome 
         {phase === 'idle' && (
           <>
             <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Flag size={26} /> START ENGINE & LIGHTS
+              <Flag size={22} /> Start lights sequence
             </span>
-            <small>Tap here or press SPACEBAR</small>
+            <small>Tap here or press Spacebar</small>
           </>
         )}
         {phase === 'arming' && (
           <>
-            <span>🔴 WAIT FOR LIGHTS OUT...</span>
-            <small>Don&apos;t tap yet! Get ready on the 5th beep!</small>
+            <span>Wait for lights out</span>
+            <small>Hold until all five red lights turn off</small>
           </>
         )}
         {phase === 'go' && (
           <>
             <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Zap size={28} /> GO!! TAP NOW!!
+              <Zap size={24} /> Launch now!
             </span>
-            <small>LAUNCH THE CAR!</small>
+            <small>Tap as fast as you can</small>
           </>
         )}
         {phase === 'result' && (
           <>
-            <span>🏎️ LAST TIME: {lastMs} ms — TAP TO RACE AGAIN!</span>
-            <small>Can you beat your fastest millisecond?</small>
+            <span>Last time: {lastMs} ms</span>
+            <small>Tap to race again</small>
           </>
         )}
         {phase === 'false_start' && (
           <>
-            <span>⚠️ FALSE START — TAP TO RESTART</span>
-            <small>Wait until the red lights turn OFF!</small>
+            <span>False start</span>
+            <small>Tap to restart sequence</small>
           </>
         )}
       </button>
 
-      {/* Easy-to-Reach Medium Return Button inside the game */}
       <div className="game-footer-bar">
         <button
           type="button"
-          className="btn-3d btn-ghost btn-hub-medium"
+          className="btn-studio btn-secondary btn-hub-medium"
           onClick={() => {
             soundEngine.playClick();
             clearAllTimers();
             onGoHome();
           }}
         >
-          <Home size={19} />
+          <Home size={18} />
           Return to Arcade Hub
         </button>
       </div>

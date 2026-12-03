@@ -9,53 +9,37 @@ export interface GameMeta {
   title: string;
   subtitle: string;
   tagline: string;
-  badge: string;
+  howToPlay: string;
   accentDark: string;
   accentLight: string;
-  gradientDark: string;
-  gradientLight: string;
-  emoji: string;
-  howToPlay: string;
 }
 
 export const GAMES: GameMeta[] = [
   {
     id: 'f1',
-    title: 'TURBO LIGHTS',
-    subtitle: 'F1 Reflex Start',
-    tagline: 'Wait for all 5 red lights to go out, then launch like a pro F1 driver!',
-    badge: 'SPEED TEST',
-    accentDark: '#ff3366',
-    accentLight: '#ff2d55',
-    gradientDark: 'linear-gradient(135deg, #ff2e63 0%, #ff8a00 100%)',
-    gradientLight: 'linear-gradient(135deg, #ff3b6b 0%, #ff9500 100%)',
-    emoji: '🏎️',
-    howToPlay: 'Listen to the 5 starting beeps — tap the instant the lights turn OFF!',
+    title: 'Turbo Lights',
+    subtitle: 'Formula start reaction',
+    tagline: 'Track the five red start lights, hold your nerve through the beeps, and launch the instant they go out.',
+    howToPlay: 'Wait for all five red lights to extinguish, then tap anywhere or press Space.',
+    accentDark: '#ff4522',
+    accentLight: '#e63917',
   },
   {
     id: 'mole',
-    title: 'MOLE SMASH',
-    subtitle: '3D Whack Arena',
-    tagline: 'Pick Easy, Medium, or Hard and bonk 10 speedy 3D moles against the clock!',
-    badge: '3 LEVELS',
-    accentDark: '#00f5a0',
-    accentLight: '#00b87a',
-    gradientDark: 'linear-gradient(135deg, #00f5a0 0%, #00d9f5 100%)',
-    gradientLight: 'linear-gradient(135deg, #00c985 0%, #0099ff 100%)',
-    emoji: '🔨',
-    howToPlay: 'Smash 10 popping moles as fast as you can before they duck back down!',
+    title: 'Mole Smash',
+    subtitle: 'Three-speed reflex arena',
+    tagline: 'Choose Easy, Medium, or Hard and clear ten rising targets against a live precision stopwatch.',
+    howToPlay: 'Tap each rising mole directly across the 3D board to clear ten in record time.',
+    accentDark: '#16c784',
+    accentLight: '#0f9d68',
   },
   {
     id: 'rhythm',
-    title: 'BEAT DASH',
-    subtitle: 'Dance Tile Rush',
-    tagline: 'Tap the glowing dance tiles to start the music — survive as the beat speeds up!',
-    badge: 'ENDLESS RUSH',
-    accentDark: '#b84dff',
-    accentLight: '#8a2be2',
-    gradientDark: 'linear-gradient(135deg, #a855f7 0%, #ec4899 55%, #f59e0b 100%)',
-    gradientLight: 'linear-gradient(135deg, #7c3aed 0%, #ec4899 55%, #f59e0b 100%)',
-    emoji: '🎵',
-    howToPlay: 'Tap the glowing tile to begin, hit every beat tile, and rack up mega combos!',
+    title: 'Beat Dash',
+    subtitle: 'Fullscreen rhythm highway',
+    tagline: 'Tap the first illuminated tile to start the beat, hit every color lane, and survive as the tempo climbs.',
+    howToPlay: 'Tap directly on the glowing highway lanes, use the four color plates, or press D, F, J, K.',
+    accentDark: '#3b82f6',
+    accentLight: '#2563eb',
   },
 ];

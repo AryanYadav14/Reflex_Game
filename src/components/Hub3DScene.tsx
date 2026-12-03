@@ -6,70 +6,97 @@ interface Hub3DSceneProps {
   theme: ThemeMode;
   onSelectGame: (game: Exclude<GameId, 'hub'>) => void;
   onFocusChange: (game: Exclude<GameId, 'hub'>) => void;
-  spinTrigger: number; // positive = next, negative = prev, changes on button press
+  spinTrigger: number;
 }
 
-function createLabelTexture(
+// Build a procedural studio softbox environment so metallic & ceramic surfaces gleam realistically
+function buildStudioEnvMap(renderer: THREE.WebGLRenderer, isDark: boolean): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(isDark ? 0x101319 : 0xeff2f6);
+
+  const panelGeo = new THREE.PlaneGeometry(16, 10);
+  const topPanel = new THREE.Mesh(
+    panelGeo,
+    new THREE.MeshBasicMaterial({ color: isDark ? 0xffffff : 0xffffff, side: THREE.DoubleSide })
+  );
+  topPanel.position.set(0, 10, 0);
+  topPanel.rotation.x = Math.PI / 2;
+  envScene.add(topPanel);
+
+  const warmPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(12, 8),
+    new THREE.MeshBasicMaterial({ color: isDark ? 0xff7755 : 0xffe4d6, side: THREE.DoubleSide })
+  );
+  warmPanel.position.set(10, 4, 6);
+  warmPanel.lookAt(0, 0, 0);
+  envScene.add(warmPanel);
+
+  const coolPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(12, 8),
+    new THREE.MeshBasicMaterial({ color: isDark ? 0x7ab8ff : 0xdbeafe, side: THREE.DoubleSide })
+  );
+  coolPanel.position.set(-10, 4, -4);
+  coolPanel.lookAt(0, 0, 0);
+  envScene.add(coolPanel);
+
+  const rt = pmrem.fromScene(envScene, 0.04);
+  pmrem.dispose();
+  return rt.texture;
+}
+
+function createStudioLabelTexture(
   title: string,
   subtitle: string,
   accent: string,
   theme: ThemeMode
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 196;
+  canvas.width = 560;
+  canvas.height = 172;
   const ctx = canvas.getContext('2d')!;
-
   const isDark = theme === 'dark';
 
-  // Rounded glass pill card
-  const r = 34;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+  // Clean machined glass capsule
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(r + 12, 12);
-  ctx.lineTo(canvas.width - r - 12, 12);
-  ctx.quadraticCurveTo(canvas.width - 12, 12, canvas.width - 12, r + 12);
-  ctx.lineTo(canvas.width - 12, canvas.height - r - 12);
-  ctx.quadraticCurveTo(canvas.width - 12, canvas.height - 12, canvas.width - r - 12, canvas.height - 12);
-  ctx.lineTo(r + 12, canvas.height - 12);
-  ctx.quadraticCurveTo(12, canvas.height - 12, 12, canvas.height - r - 12);
-  ctx.lineTo(12, r + 12);
-  ctx.quadraticCurveTo(12, 12, r + 12, 12);
-  ctx.closePath();
-
-  ctx.fillStyle = isDark ? 'rgba(14, 12, 42, 0.88)' : 'rgba(255, 255, 255, 0.94)';
-  ctx.shadowColor = isDark ? accent : 'rgba(25, 60, 140, 0.25)';
-  ctx.shadowBlur = 22;
+  ctx.roundRect(16, 16, canvas.width - 32, canvas.height - 32, 34);
+  ctx.fillStyle = isDark ? 'rgba(18, 21, 28, 0.88)' : 'rgba(255, 255, 255, 0.94)';
+  ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(17, 19, 24, 0.14)';
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 8;
   ctx.fill();
 
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(17, 19, 24, 0.14)';
   ctx.stroke();
   ctx.restore();
 
-  // Title
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '900 48px "Fredoka", "Nunito", sans-serif';
-  ctx.fillStyle = isDark ? '#ffffff' : '#14193b';
-  ctx.fillText(title, canvas.width / 2, 68);
-
-  // Subtitle
-  ctx.font = '800 24px "Nunito", sans-serif';
-  ctx.fillStyle = accent;
-  ctx.fillText(subtitle.toUpperCase(), canvas.width / 2, 114);
-
-  // Tap pill
+  // Left accent bar inside capsule
   ctx.fillStyle = accent;
   ctx.beginPath();
-  ctx.roundRect(canvas.width / 2 - 108, 134, 216, 36, 18);
+  ctx.roundRect(42, 46, 8, 80, 4);
   ctx.fill();
 
-  ctx.font = '800 20px "Fredoka", sans-serif';
-  ctx.fillStyle = isDark && accent === '#00f5a0' ? '#042416' : '#ffffff';
-  ctx.fillText('TAP TO PLAY ▶', canvas.width / 2, 153);
+  // Crisp studio title
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 44px "Space Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = isDark ? '#f4f5f7' : '#111318';
+  ctx.fillText(title, 70, 68);
+
+  // Subtitle
+  ctx.font = '500 24px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillStyle = isDark ? '#9ea6b5' : '#4e5563';
+  ctx.fillText(subtitle, 70, 112);
+
+  // Subtle arrow cue on right
+  ctx.font = '700 32px "Space Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = accent;
+  ctx.textAlign = 'right';
+  ctx.fillText('→', canvas.width - 48, 86);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.needsUpdate = true;
@@ -94,7 +121,6 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
   onSelectRef.current = onSelectGame;
   onFocusRef.current = onFocusChange;
 
-  // Apply manual spin triggers from UI arrows
   useEffect(() => {
     if (spinTrigger !== lastSpinTriggerRef.current) {
       const dir = spinTrigger > lastSpinTriggerRef.current ? 1 : -1;
@@ -109,13 +135,13 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(
-      46,
+      40,
       container.clientWidth / Math.max(container.clientHeight, 1),
       0.1,
       120
     );
-    camera.position.set(0, 3.15, 9.6);
-    camera.lookAt(0, 0.45, 0);
+    camera.position.set(0, 3.2, 10.6);
+    camera.lookAt(0, 0.35, 0);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -125,137 +151,125 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.08;
     container.appendChild(renderer.domElement);
 
-    // Lighting
-    const hemiLight = new THREE.HemisphereLight(0x88ccff, 0x1b1140, 1.3);
+    // 3-Point Studio Lighting Rig
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x1e2430, 1.0);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.7);
-    dirLight.position.set(6, 12, 8);
-    scene.add(dirLight);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
+    keyLight.position.set(6, 12, 9);
+    scene.add(keyLight);
 
-    const pointLightA = new THREE.PointLight(0x00f5d4, 4.5, 25);
-    pointLightA.position.set(-5, 3, 5);
-    scene.add(pointLightA);
+    const rimLightA = new THREE.DirectionalLight(0xff6b4a, 0.85);
+    rimLightA.position.set(-8, 5, -6);
+    scene.add(rimLightA);
 
-    const pointLightB = new THREE.PointLight(0xff3385, 4.5, 25);
-    pointLightB.position.set(5, 2.5, 5);
-    scene.add(pointLightB);
+    const rimLightB = new THREE.DirectionalLight(0x60a5fa, 0.75);
+    rimLightB.position.set(8, 3, -5);
+    scene.add(rimLightB);
 
-    // Background 3D floating gems / clouds + starfield
-    const bgGroup = new THREE.Group();
-    scene.add(bgGroup);
-
-    const starCount = 260;
-    const starPositions = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-      starPositions[i * 3] = (Math.random() - 0.5) * 38;
-      starPositions[i * 3 + 1] = (Math.random() - 0.5) * 22 + 2;
-      starPositions[i * 3 + 2] = -6 - Math.random() * 24;
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-    const starMat = new THREE.PointsMaterial({
-      size: 0.16,
-      color: 0xa5f3fc,
-      transparent: true,
-      opacity: 0.85,
+    // Subtle Studio Floor & Concentric Calibration Rings
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x0e1116,
+      roughness: 0.78,
+      metalness: 0.18,
     });
-    const stars = new THREE.Points(starGeo, starMat);
-    bgGroup.add(stars);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(28, 72), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -1.28;
+    scene.add(floor);
 
-    // Decorative floating 3D shapes in background
-    const floaters: { mesh: THREE.Mesh; baseY: number; speed: number; phase: number }[] = [];
-    const floaterGeos = [
-      new THREE.OctahedronGeometry(0.45),
-      new THREE.IcosahedronGeometry(0.42),
-      new THREE.TorusGeometry(0.38, 0.14, 12, 24),
-    ];
-    const floaterColors = [0x00f5d4, 0xff3385, 0xffd43b, 0x38bdf8, 0xa855f7, 0x4ade80];
-    for (let i = 0; i < 16; i++) {
-      const geo = floaterGeos[i % floaterGeos.length];
-      const mat = new THREE.MeshStandardMaterial({
-        color: floaterColors[i % floaterColors.length],
-        roughness: 0.22,
-        metalness: 0.35,
-        emissive: floaterColors[i % floaterColors.length],
-        emissiveIntensity: 0.2,
+    const floorRingMats: THREE.MeshBasicMaterial[] = [];
+    [2.1, 3.85, 5.8, 8.2].forEach((radius, idx) => {
+      const m = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: idx === 1 ? 0.18 : 0.08,
       });
-      const mesh = new THREE.Mesh(geo, mat);
-      const angle = (i / 16) * Math.PI * 2;
-      const dist = 7.5 + (i % 3) * 2.6;
-      mesh.position.set(
-        Math.cos(angle) * dist,
-        (Math.random() - 0.3) * 5.2,
-        Math.sin(angle) * dist - 4.5
-      );
-      bgGroup.add(mesh);
-      floaters.push({
-        mesh,
-        baseY: mesh.position.y,
-        speed: 0.6 + Math.random() * 0.8,
-        phase: Math.random() * Math.PI * 2,
-      });
+      floorRingMats.push(m);
+      const r = new THREE.Mesh(new THREE.RingGeometry(radius - 0.015, radius + 0.015, 96), m);
+      r.rotation.x = -Math.PI / 2;
+      r.position.y = -1.26;
+      scene.add(r);
+    });
+
+    // Subtle ambient atmospheric dust motes
+    const moteCount = 160;
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 4.5 + Math.random() * 14;
+      motePos[i * 3] = Math.cos(a) * d;
+      motePos[i * 3 + 1] = -0.6 + Math.random() * 7.5;
+      motePos[i * 3 + 2] = Math.sin(a) * d - 2;
     }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+    const moteMat = new THREE.PointsMaterial({
+      size: 0.075,
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.48,
+    });
+    const motes = new THREE.Points(moteGeo, moteMat);
+    scene.add(motes);
 
-    // Center Holographic Core + Slowly Rotating 3-Game Ring
+    // Center Slowly Rotating 3-Game Orbital Assembly
     const carouselGroup = new THREE.Group();
     carouselGroup.position.set(0, -0.35, 0);
     scene.add(carouselGroup);
 
-    // Glowing horizontal orbital track ring
-    const ringRadius = 3.55;
-    const trackRingGeo = new THREE.TorusGeometry(ringRadius, 0.08, 16, 80);
-    const trackRingMat = new THREE.MeshStandardMaterial({
-      color: 0x00f5d4,
-      emissive: 0x00f5d4,
-      emissiveIntensity: 0.6,
-      roughness: 0.2,
-      metalness: 0.6,
+    const ringRadius = 3.85;
+    const orbitalTrackMat = new THREE.MeshStandardMaterial({
+      color: 0x3b4252,
+      roughness: 0.28,
+      metalness: 0.85,
     });
-    const trackRing = new THREE.Mesh(trackRingGeo, trackRingMat);
-    trackRing.rotation.x = Math.PI / 2;
-    trackRing.position.y = -0.32;
-    carouselGroup.add(trackRing);
+    const orbitalTrack = new THREE.Mesh(
+      new THREE.TorusGeometry(ringRadius, 0.045, 20, 120),
+      orbitalTrackMat
+    );
+    orbitalTrack.rotation.x = Math.PI / 2;
+    orbitalTrack.position.y = -0.34;
+    carouselGroup.add(orbitalTrack);
 
-    const innerRingGeo = new THREE.TorusGeometry(1.3, 0.05, 14, 60);
-    const innerRingMat = new THREE.MeshStandardMaterial({
-      color: 0xa855f7,
-      emissive: 0xa855f7,
-      emissiveIntensity: 0.5,
-      roughness: 0.25,
-      metalness: 0.5,
+    // Precision Counter-Rotating Gyroscope Astrolabe in the Center
+    const gyroGroup = new THREE.Group();
+    gyroGroup.position.set(0, 0.65, 0);
+    carouselGroup.add(gyroGroup);
+
+    const gyroMetalMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      roughness: 0.18,
+      metalness: 0.92,
     });
-    const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
-    innerRing.rotation.x = Math.PI / 2;
-    innerRing.position.y = -0.25;
-    carouselGroup.add(innerRing);
-
-    // Central floating energy crystal
-    const coreCrystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.68, 0),
+    const gyroRingOuter = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.032, 16, 72), gyroMetalMat);
+    const gyroRingMid = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.028, 16, 64), gyroMetalMat);
+    gyroRingMid.rotation.x = Math.PI / 3;
+    const gyroCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 32, 32),
       new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x00f5d4,
+        color: 0xff4522,
+        emissive: 0xff4522,
         emissiveIntensity: 0.45,
-        roughness: 0.1,
-        metalness: 0.8,
+        roughness: 0.18,
+        metalness: 0.35,
       })
     );
-    coreCrystal.position.y = 0.75;
-    carouselGroup.add(coreCrystal);
+    gyroGroup.add(gyroRingOuter, gyroRingMid, gyroCore);
 
-    // Build the 3 Interactive Game Pedestals on the Ring
+    // Build 3 Sculpted Studio Game Islands on the Slowly Rotating Ring
     const hitTargets: THREE.Mesh[] = [];
     const pedestalGroups: THREE.Group[] = [];
+    const baseDiscMats: THREE.MeshStandardMaterial[] = [];
     const labelSprites: { sprite: THREE.Sprite; meta: (typeof GAMES)[number] }[] = [];
 
-    // Animated sub-parts references
     const f1Lights: THREE.MeshStandardMaterial[] = [];
     let miniMoleGroup: THREE.Group | null = null;
     let miniMallet: THREE.Group | null = null;
+    const miniBeatTiles: { mesh: THREE.Mesh; baseZ: number }[] = [];
     const miniEqBars: THREE.Mesh[] = [];
 
     GAMES.forEach((meta, idx) => {
@@ -265,212 +279,266 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
       carouselGroup.add(island);
       pedestalGroups.push(island);
 
-      const accentHex = new THREE.Color(meta.accentDark);
+      const accentColor = new THREE.Color(meta.accentDark);
 
-      // Floating glossy base pedestal
-      const baseDisc = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.22, 1.0, 0.34, 32),
-        new THREE.MeshStandardMaterial({
-          color: 0x1e1b4b,
-          roughness: 0.25,
-          metalness: 0.55,
-        })
+      // Sleek chamfered machined pedestal
+      const discMat = new THREE.MeshStandardMaterial({
+        color: 0x1a1e26,
+        roughness: 0.25,
+        metalness: 0.65,
+      });
+      baseDiscMats.push(discMat);
+
+      const baseLower = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.18, 0.24, 48), discMat);
+      baseLower.position.y = -0.26;
+      island.add(baseLower);
+
+      const baseCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.24, 1.32, 0.08, 48),
+        new THREE.MeshStandardMaterial({ color: 0x262c38, roughness: 0.2, metalness: 0.78 })
       );
-      baseDisc.position.y = -0.25;
-      island.add(baseDisc);
+      baseCap.position.y = -0.1;
+      island.add(baseCap);
 
-      // Glowing halo rim around pedestal
-      const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(1.22, 0.065, 14, 48),
+      // Precision recessed accent ring
+      const accentRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.28, 0.028, 16, 64),
         new THREE.MeshStandardMaterial({
-          color: accentHex,
-          emissive: accentHex,
-          emissiveIntensity: 0.85,
+          color: accentColor,
+          emissive: accentColor,
+          emissiveIntensity: 0.7,
           roughness: 0.2,
+          metalness: 0.4,
         })
       );
-      rim.rotation.x = Math.PI / 2;
-      rim.position.y = -0.1;
-      island.add(rim);
+      accentRing.rotation.x = Math.PI / 2;
+      accentRing.position.y = -0.13;
+      island.add(accentRing);
 
-      // Custom 3D Miniature Diorama per Game
+      // Soft contact shadow disc on studio floor beneath island
+      const shadowDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(1.42, 32),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22 })
+      );
+      shadowDisc.rotation.x = -Math.PI / 2;
+      shadowDisc.position.y = -0.9;
+      island.add(shadowDisc);
+
       if (meta.id === 'f1') {
-        // Mini 3D Formula Race Car
+        // Sculpted Aero Formula Car Miniature
         const car = new THREE.Group();
-        car.position.set(0, 0.1, 0.15);
-        car.rotation.y = 0.4;
+        car.position.set(0, -0.02, 0.14);
+        car.rotation.y = 0.42;
 
-        const body = new THREE.Mesh(
-          new THREE.BoxGeometry(0.54, 0.22, 1.25),
-          new THREE.MeshStandardMaterial({ color: 0xff2442, roughness: 0.2, metalness: 0.45 })
-        );
-        body.position.y = 0.14;
-        car.add(body);
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: 0xff3b22,
+          roughness: 0.16,
+          metalness: 0.45,
+        });
+        const carbonMat = new THREE.MeshStandardMaterial({
+          color: 0x181c24,
+          roughness: 0.35,
+          metalness: 0.7,
+        });
+        const chromeMat = new THREE.MeshStandardMaterial({
+          color: 0xe2e8f0,
+          roughness: 0.15,
+          metalness: 0.85,
+        });
 
-        const nose = new THREE.Mesh(
-          new THREE.ConeGeometry(0.24, 0.55, 6),
-          new THREE.MeshStandardMaterial({ color: 0xff2442, roughness: 0.2, metalness: 0.45 })
-        );
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 1.24), bodyMat);
+        chassis.position.y = 0.16;
+        car.add(chassis);
+
+        // Sculpted sidepods
+        [-0.27, 0.27].forEach((sx) => {
+          const pod = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.14, 0.62), bodyMat);
+          pod.position.set(sx, 0.14, -0.05);
+          car.add(pod);
+        });
+
+        // Tapered nose cone
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.52, 8), bodyMat);
         nose.rotation.x = Math.PI / 2;
-        nose.position.set(0, 0.12, 0.82);
+        nose.position.set(0, 0.14, 0.82);
         car.add(nose);
 
-        const cockpit = new THREE.Mesh(
-          new THREE.SphereGeometry(0.18, 16, 16),
-          new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.1, metalness: 0.8 })
-        );
-        cockpit.position.set(0, 0.28, -0.05);
-        car.add(cockpit);
+        // Front & Rear Aero Wings
+        const fWing = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.05, 0.22), carbonMat);
+        fWing.position.set(0, 0.09, 0.92);
+        car.add(fWing);
 
-        const wing = new THREE.Mesh(
-          new THREE.BoxGeometry(0.84, 0.08, 0.26),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 })
-        );
-        wing.position.set(0, 0.36, -0.58);
-        car.add(wing);
+        const rWing = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.05, 0.22), chromeMat);
+        rWing.position.set(0, 0.38, -0.56);
+        car.add(rWing);
 
-        const wheelGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.14, 16);
-        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+        // Halo cockpit bar
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 10, 24, Math.PI), carbonMat);
+        halo.position.set(0, 0.26, 0.08);
+        car.add(halo);
+
+        const wheelGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.15, 24);
+        const rimGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.16, 16);
+        const tireMat = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.82 });
         [
-          [-0.34, 0.14, 0.42],
-          [0.34, 0.14, 0.42],
-          [-0.36, 0.14, -0.38],
-          [0.36, 0.14, -0.38],
+          [-0.38, 0.145, 0.44],
+          [0.38, 0.145, 0.44],
+          [-0.4, 0.155, -0.38],
+          [0.4, 0.155, -0.38],
         ].forEach(([wx, wy, wz]) => {
-          const w = new THREE.Mesh(wheelGeo, wheelMat);
+          const w = new THREE.Mesh(wheelGeo, tireMat);
           w.rotation.z = Math.PI / 2;
           w.position.set(wx, wy, wz);
           car.add(w);
+          const rim = new THREE.Mesh(rimGeo, chromeMat);
+          rim.rotation.z = Math.PI / 2;
+          rim.position.set(wx, wy, wz);
+          car.add(rim);
         });
         island.add(car);
 
-        // Mini F1 5-Light Gantry Arch behind car
-        const bar = new THREE.Mesh(
-          new THREE.BoxGeometry(1.5, 0.18, 0.16),
-          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 })
-        );
-        bar.position.set(0, 0.96, -0.45);
-        island.add(bar);
+        // Sleek Carbon 5-Light Start Gantry behind the car
+        [-0.78, 0.78].forEach((px) => {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 1.05, 14), carbonMat);
+          post.position.set(px, 0.46, -0.52);
+          island.add(post);
+        });
+        const gantryBar = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.2, 0.14), carbonMat);
+        gantryBar.position.set(0, 0.96, -0.52);
+        island.add(gantryBar);
 
-        [-0.5, -0.25, 0, 0.25, 0.5].forEach((lx) => {
+        [-0.54, -0.27, 0, 0.27, 0.54].forEach((lx) => {
           const lMat = new THREE.MeshStandardMaterial({
-            color: 0x450a0a,
-            emissive: 0xff1133,
-            emissiveIntensity: 0.1,
+            color: 0x3b0a0a,
+            emissive: 0xff2a1a,
+            emissiveIntensity: 0.06,
+            roughness: 0.15,
           });
           f1Lights.push(lMat);
-          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), lMat);
-          bulb.position.set(lx, 0.96, -0.35);
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 16), lMat);
+          bulb.position.set(lx, 0.96, -0.43);
           island.add(bulb);
         });
       } else if (meta.id === 'mole') {
-        // Mini Grass Mound
-        const grass = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.08, 1.12, 0.14, 32),
-          new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.45 })
+        // Sculpted Architectural Arena Deck + Machined Collar
+        const turf = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.12, 1.16, 0.12, 48),
+          new THREE.MeshStandardMaterial({ color: 0x10a36b, roughness: 0.42, metalness: 0.12 })
         );
-        grass.position.y = -0.04;
-        island.add(grass);
+        turf.position.y = -0.02;
+        island.add(turf);
 
-        // Burrow Ring
-        const burrow = new THREE.Mesh(
-          new THREE.TorusGeometry(0.45, 0.1, 12, 24),
-          new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 })
+        const collar = new THREE.Mesh(
+          new THREE.TorusGeometry(0.44, 0.07, 16, 36),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.25, metalness: 0.8 })
         );
-        burrow.rotation.x = Math.PI / 2;
-        burrow.position.y = 0.05;
-        island.add(burrow);
+        collar.rotation.x = Math.PI / 2;
+        collar.position.y = 0.06;
+        island.add(collar);
 
-        // Cute Bobbing Mini 3D Mole
+        // Sleek Stylized Critter Target
         miniMoleGroup = new THREE.Group();
-        const moleBody = new THREE.Mesh(
-          new THREE.CapsuleGeometry(0.32, 0.34, 12, 16),
-          new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.4 })
+        const body = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.3, 0.34, 16, 24),
+          new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.38, metalness: 0.1 })
         );
-        moleBody.position.y = 0.35;
-        miniMoleGroup.add(moleBody);
+        body.position.y = 0.34;
+        miniMoleGroup.add(body);
 
-        const nose = new THREE.Mesh(
-          new THREE.SphereGeometry(0.11, 14, 14),
-          new THREE.MeshStandardMaterial({ color: 0xff7eb6, roughness: 0.3 })
-        );
-        nose.position.set(0, 0.46, 0.3);
-        miniMoleGroup.add(nose);
-
-        const eyeGeo = new THREE.SphereGeometry(0.06, 10, 10);
-        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1 });
-        [-0.12, 0.12].forEach((ex) => {
-          const eye = new THREE.Mesh(eyeGeo, eyeMat);
-          eye.position.set(ex, 0.56, 0.25);
-          miniMoleGroup!.add(eye);
-        });
-
-        const helmet = new THREE.Mesh(
-          new THREE.SphereGeometry(0.34, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+        const visorHelmet = new THREE.Mesh(
+          new THREE.SphereGeometry(0.33, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
           new THREE.MeshStandardMaterial({
-            color: 0xffd43b,
-            emissive: 0xf59e0b,
-            emissiveIntensity: 0.25,
-            roughness: 0.2,
+            color: 0x16c784,
+            roughness: 0.16,
+            metalness: 0.45,
           })
         );
-        helmet.position.y = 0.55;
-        miniMoleGroup.add(helmet);
+        visorHelmet.position.y = 0.52;
+        miniMoleGroup.add(visorHelmet);
+
+        const snout = new THREE.Mesh(
+          new THREE.SphereGeometry(0.095, 16, 16),
+          new THREE.MeshStandardMaterial({ color: 0xf4a261, roughness: 0.3 })
+        );
+        snout.position.set(0, 0.44, 0.28);
+        miniMoleGroup.add(snout);
+
+        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.08 });
+        [-0.11, 0.11].forEach((ex) => {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 12), eyeMat);
+          eye.position.set(ex, 0.53, 0.25);
+          miniMoleGroup!.add(eye);
+        });
         island.add(miniMoleGroup);
 
-        // Hovering Mini Toy Mallet
+        // Brushed Studio Mallet
         miniMallet = new THREE.Group();
-        miniMallet.position.set(0.68, 0.82, 0.2);
+        miniMallet.position.set(0.68, 0.78, 0.15);
         const handle = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.05, 0.06, 0.65, 12),
-          new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.4 })
+          new THREE.CylinderGeometry(0.042, 0.05, 0.68, 16),
+          new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.85 })
         );
-        handle.rotation.z = -0.6;
+        handle.rotation.z = -0.58;
         miniMallet.add(handle);
         const head = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.18, 0.18, 0.44, 16),
-          new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.25, metalness: 0.2 })
+          new THREE.CylinderGeometry(0.16, 0.16, 0.44, 24),
+          new THREE.MeshStandardMaterial({ color: 0xff4522, roughness: 0.22, metalness: 0.35 })
         );
-        head.position.set(-0.22, 0.25, 0);
-        head.rotation.z = Math.PI / 2 - 0.6;
+        head.position.set(-0.22, 0.26, 0);
+        head.rotation.z = Math.PI / 2 - 0.58;
         miniMallet.add(head);
         island.add(miniMallet);
       } else {
-        // Mini 3D Dance Tiles & Equalizer Stage
-        const laneColors = [0x22d3ee, 0xf472b6, 0xfacc15, 0x4ade80];
-        laneColors.forEach((col, i) => {
-          const x = -0.54 + i * 0.36;
+        // Miniature Angled Glass Rhythm Highway with Live Sliding Tiles!
+        const stage = new THREE.Group();
+        stage.rotation.x = 0.22;
+        stage.position.set(0, 0.2, 0.05);
+        island.add(stage);
+
+        const deck = new THREE.Mesh(
+          new THREE.BoxGeometry(1.52, 0.08, 1.48),
+          new THREE.MeshStandardMaterial({ color: 0x161a24, roughness: 0.2, metalness: 0.65 })
+        );
+        stage.add(deck);
+
+        const laneCols = [0x06b6d4, 0xf43f5e, 0xfbbf24, 0x10b981];
+        laneCols.forEach((col, i) => {
+          const x = -0.51 + i * 0.34;
           const tile = new THREE.Mesh(
-            new THREE.BoxGeometry(0.28, 0.14, 0.72),
+            new THREE.BoxGeometry(0.26, 0.09, 0.38),
             new THREE.MeshStandardMaterial({
               color: col,
               emissive: col,
               emissiveIntensity: 0.55,
-              roughness: 0.2,
+              roughness: 0.16,
+              metalness: 0.25,
             })
           );
-          tile.position.set(x, 0.08 + (i % 2) * 0.1, (i - 1.5) * 0.16);
-          island.add(tile);
+          const baseZ = -0.5 + ((i * 0.42) % 1.0);
+          tile.position.set(x, 0.09, baseZ);
+          stage.add(tile);
+          miniBeatTiles.push({ mesh: tile, baseZ });
 
-          // Bouncing Equalizer Bar
+          // Reactive vertical studio light bar behind track
           const eq = new THREE.Mesh(
-            new THREE.BoxGeometry(0.22, 0.75, 0.22),
+            new THREE.BoxGeometry(0.18, 0.72, 0.16),
             new THREE.MeshStandardMaterial({
               color: col,
               emissive: col,
-              emissiveIntensity: 0.65,
-              roughness: 0.2,
+              emissiveIntensity: 0.5,
+              roughness: 0.18,
+              metalness: 0.35,
             })
           );
-          eq.position.set(x, 0.55, -0.52);
-          island.add(eq);
+          eq.position.set(x, 0.42, -0.68);
+          stage.add(eq);
           miniEqBars.push(eq);
         });
       }
 
-      // Floating 3D Nameplate Sprite above pedestal
+      // Crisp Editorial 3D Floating Nameplate Sprite
       const labelMat = new THREE.SpriteMaterial({
-        map: createLabelTexture(
+        map: createStudioLabelTexture(
           meta.title,
           meta.subtitle,
           themeRef.current === 'dark' ? meta.accentDark : meta.accentLight,
@@ -480,14 +548,14 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
         depthTest: false,
       });
       const labelSprite = new THREE.Sprite(labelMat);
-      labelSprite.position.set(0, 1.72, 0);
-      labelSprite.scale.set(2.85, 1.08, 1);
+      labelSprite.position.set(0, 1.66, 0);
+      labelSprite.scale.set(2.9, 0.9, 1);
       island.add(labelSprite);
       labelSprites.push({ sprite: labelSprite, meta });
 
-      // Generous invisible 3D hitbox for effortless mobile & PC tapping
+      // Generous invisible 3D tap hitbox
       const hitbox = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.55, 1.45, 2.7, 16),
+        new THREE.CylinderGeometry(1.55, 1.45, 2.75, 16),
         new THREE.MeshBasicMaterial({ visible: false })
       );
       hitbox.position.y = 0.85;
@@ -496,31 +564,36 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
       hitTargets.push(hitbox);
     });
 
-    // Apply theme colors smoothly
+    // Apply Studio Dark / Light Theme + Environment Reflections
+    let currentEnvMap: THREE.Texture | null = null;
     const applyTheme = (mode: ThemeMode) => {
       const isDark = mode === 'dark';
-      scene.background = new THREE.Color(isDark ? 0x090720 : 0xd6eeff);
-      scene.fog = new THREE.FogExp2(isDark ? 0x090720 : 0xd6eeff, isDark ? 0.038 : 0.028);
+      scene.background = new THREE.Color(isDark ? 0x0b0d10 : 0xf2f4f7);
+      scene.fog = new THREE.FogExp2(isDark ? 0x0b0d10 : 0xf2f4f7, isDark ? 0.032 : 0.022);
 
-      hemiLight.color.setHex(isDark ? 0x7dd3fc : 0xffffff);
-      hemiLight.groundColor.setHex(isDark ? 0x221048 : 0xbae6fd);
-      hemiLight.intensity = isDark ? 1.15 : 1.55;
+      currentEnvMap?.dispose();
+      currentEnvMap = buildStudioEnvMap(renderer, isDark);
+      scene.environment = currentEnvMap;
 
-      dirLight.intensity = isDark ? 1.3 : 1.9;
-      pointLightA.intensity = isDark ? 5.2 : 1.6;
-      pointLightB.intensity = isDark ? 5.2 : 1.6;
+      floorMat.color.setHex(isDark ? 0x0f1218 : 0xe9edf2);
+      floorRingMats.forEach((m, i) => {
+        m.color.setHex(isDark ? 0xffffff : 0x111318);
+        m.opacity = i === 1 ? (isDark ? 0.16 : 0.14) : isDark ? 0.06 : 0.06;
+      });
+      baseDiscMats.forEach((m) => m.color.setHex(isDark ? 0x1a1e26 : 0xffffff));
+      orbitalTrackMat.color.setHex(isDark ? 0x475569 : 0x94a3b8);
 
-      starMat.color.setHex(isDark ? 0xb5f5ff : 0xffffff);
-      starMat.opacity = isDark ? 0.88 : 0.75;
-      starMat.size = isDark ? 0.16 : 0.24;
+      hemiLight.color.setHex(isDark ? 0xe2e8f0 : 0xffffff);
+      hemiLight.groundColor.setHex(isDark ? 0x151821 : 0xdbe2ec);
+      hemiLight.intensity = isDark ? 0.95 : 1.35;
+      keyLight.intensity = isDark ? 1.85 : 2.15;
 
-      trackRingMat.color.setHex(isDark ? 0x00f5d4 : 0x0099ff);
-      trackRingMat.emissive.setHex(isDark ? 0x00f5d4 : 0x38bdf8);
-      trackRingMat.emissiveIntensity = isDark ? 0.7 : 0.35;
+      moteMat.color.setHex(isDark ? 0xe2e8f0 : 0x64748b);
+      moteMat.opacity = isDark ? 0.42 : 0.25;
 
       labelSprites.forEach(({ sprite, meta }) => {
         const oldMap = sprite.material.map;
-        sprite.material.map = createLabelTexture(
+        sprite.material.map = createStudioLabelTexture(
           meta.title,
           meta.subtitle,
           isDark ? meta.accentDark : meta.accentLight,
@@ -534,7 +607,7 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
     applyTheme(themeRef.current);
     let appliedTheme = themeRef.current;
 
-    // Raycaster + Pointer Drag / Tap Handling (Scroll-safe on mobile!)
+    // Raycaster + Smooth Drag-Spin & Subtle Parallax (Scroll-safe on mobile!)
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let isHovering = false;
@@ -546,6 +619,8 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
     let dragAngleVelocity = 0;
     let currentAngle = 0;
     let manualSpinCurrent = 0;
+    let parallaxX = 0;
+    let parallaxY = 0;
     let lastFocused: Exclude<GameId, 'hub'> = 'f1';
 
     const updateNdc = (clientX: number, clientY: number) => {
@@ -564,6 +639,9 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
 
     const handlePointerMove = (e: PointerEvent) => {
       updateNdc(e.clientX, e.clientY);
+      parallaxX = pointerNdc.x * 0.45;
+      parallaxY = pointerNdc.y * 0.22;
+
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(hitTargets, false);
       if (hits.length > 0) {
@@ -581,9 +659,9 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
       const dy = e.clientY - startY;
       if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
         dragMoved = true;
-        const deltaAngle = dx * 0.0075;
+        const deltaAngle = dx * 0.0072;
         currentAngle += deltaAngle;
-        dragAngleVelocity = deltaAngle * 0.65;
+        dragAngleVelocity = deltaAngle * 0.62;
         startX = e.clientX;
       }
     };
@@ -592,7 +670,6 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
       if (!isDragging) return;
       isDragging = false;
       if (!dragMoved) {
-        // Check tap hit on any 3D game island
         updateNdc(e.clientX, e.clientY);
         raycaster.setFromCamera(pointerNdc, camera);
         const hits = raycaster.intersectObjects(hitTargets, false);
@@ -608,14 +685,14 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
     dom.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
 
-    // Resize Observer
+    let baseCamZ = 10.6;
     const handleResize = () => {
       if (!container) return;
       const w = container.clientWidth;
       const h = Math.max(container.clientHeight, 1);
       camera.aspect = w / h;
-      // Pull camera slightly further back on narrow portrait mobile screens so the full 3D circle shines
-      camera.position.z = w < 560 ? 11.4 : 9.4;
+      baseCamZ = w < 560 ? 12.6 : w < 900 ? 11.2 : 10.4;
+      camera.position.z = baseCamZ;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
@@ -623,9 +700,9 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
     const ro = new ResizeObserver(handleResize);
     ro.observe(container);
 
-    // Animation Loop
     let rafId = 0;
     const clock = new THREE.Clock();
+    const worldPos = new THREE.Vector3();
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
@@ -637,62 +714,69 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
         applyTheme(appliedTheme);
       }
 
-      // Smoothly ease manual arrow spins
-      const spinDiff = targetOffsetRef.current - manualSpinCurrent;
-      manualSpinCurrent += spinDiff * Math.min(dt * 6, 1);
+      // Subtle damped studio camera parallax
+      camera.position.x += (parallaxX - camera.position.x) * Math.min(dt * 3.5, 1);
+      camera.position.y += (3.15 + parallaxY - camera.position.y) * Math.min(dt * 3.5, 1);
+      camera.lookAt(0, 0.32, 0);
 
-      // Slow effortless circular rotation (pauses gently when hovering so kids click easily!)
-      const autoSpeed = isDragging ? 0 : isHovering ? 0.04 : 0.22;
+      // Smooth manual arrow spin + slow effortless orbital rotation
+      const spinDiff = targetOffsetRef.current - manualSpinCurrent;
+      manualSpinCurrent += spinDiff * Math.min(dt * 5.8, 1);
+
+      const autoSpeed = isDragging ? 0 : isHovering ? 0.035 : 0.19;
       currentAngle += autoSpeed * dt + dragAngleVelocity;
       dragAngleVelocity *= 0.92;
 
       carouselGroup.rotation.y = currentAngle + manualSpinCurrent;
 
-      // Animate core crystal & background shapes
-      coreCrystal.rotation.y = elapsed * 0.9;
-      coreCrystal.rotation.x = Math.sin(elapsed * 0.7) * 0.25;
-      coreCrystal.position.y = 0.78 + Math.sin(elapsed * 1.8) * 0.16;
+      // Precision gyroscope counter-rotation
+      gyroRingOuter.rotation.y = elapsed * 0.55;
+      gyroRingOuter.rotation.x = Math.sin(elapsed * 0.45) * 0.35;
+      gyroRingMid.rotation.z = -elapsed * 0.8;
+      gyroRingMid.rotation.y = elapsed * 0.4;
+      const pulse = 1 + Math.sin(elapsed * 2.4) * 0.06;
+      gyroCore.scale.set(pulse, pulse, pulse);
 
-      stars.rotation.y = elapsed * 0.03;
-      floaters.forEach((f) => {
-        f.mesh.position.y = f.baseY + Math.sin(elapsed * f.speed + f.phase) * 0.45;
-        f.mesh.rotation.x += dt * 0.35;
-        f.mesh.rotation.y += dt * 0.45;
-      });
+      motes.rotation.y = elapsed * 0.025;
 
-      // Animate mini F1 gantry lights cycling 1..5
-      const activeCount = Math.floor((elapsed * 1.4) % 7);
+      // Mini F1 5-light sequence
+      const activeCount = Math.floor((elapsed * 1.35) % 7);
       f1Lights.forEach((mat, i) => {
         const lit = activeCount >= 1 && activeCount <= 5 && i < activeCount;
-        mat.emissiveIntensity = lit ? 2.4 : 0.08;
-        mat.color.setHex(lit ? 0xff2244 : 0x3b0a14);
+        mat.emissiveIntensity = lit ? 2.8 : 0.05;
+        mat.color.setHex(lit ? 0xff3b22 : 0x2c0a0a);
       });
 
-      // Animate mini mole bobbing & mallet swinging
+      // Mini Mole spring rise & mallet arc
       if (miniMoleGroup) {
-        miniMoleGroup.position.y = Math.max(0, Math.sin(elapsed * 2.8)) * 0.24 - 0.06;
+        const wave = Math.max(0, Math.sin(elapsed * 2.4));
+        miniMoleGroup.position.y = Math.pow(wave, 0.7) * 0.24 - 0.05;
       }
       if (miniMallet) {
-        miniMallet.rotation.z = Math.sin(elapsed * 2.8 - 0.6) * 0.45;
+        miniMallet.rotation.z = Math.sin(elapsed * 2.4 - 0.55) * 0.42;
       }
 
-      // Animate mini Beat Dash equalizer bars
-      miniEqBars.forEach((bar, i) => {
-        const s = 0.45 + Math.abs(Math.sin(elapsed * 4.2 + i * 0.95)) * 1.1;
-        bar.scale.y = s;
-        bar.position.y = 0.16 + s * 0.36;
+      // Mini Beat Dash continuously sliding tiles & reactive bars
+      miniBeatTiles.forEach((t, i) => {
+        const z = ((t.baseZ + elapsed * 0.65 + 0.65) % 1.22) - 0.55;
+        t.mesh.position.z = z;
+        const bar = miniEqBars[i];
+        if (bar) {
+          const s = 0.42 + Math.abs(Math.sin(elapsed * 3.8 + i * 0.9)) * 0.95;
+          bar.scale.y = s;
+          bar.position.y = 0.08 + s * 0.34;
+        }
       });
 
-      // Bob each island & determine which game is closest to the camera (front of circle)
+      // Subtle hover lift & detect front-most orbiting world
       let bestZ = -Infinity;
       let frontGame: Exclude<GameId, 'hub'> = 'f1';
-      const worldPos = new THREE.Vector3();
 
       pedestalGroups.forEach((pg, i) => {
         const gameId = GAMES[i].id;
-        const hoverScale = hoveredGame === gameId ? 1.11 : 1.0;
-        pg.scale.lerp(new THREE.Vector3(hoverScale, hoverScale, hoverScale), dt * 8);
-        pg.position.y = Math.sin(elapsed * 1.9 + i * 2.1) * 0.16;
+        const hoverScale = hoveredGame === gameId ? 1.08 : 1.0;
+        pg.scale.lerp(new THREE.Vector3(hoverScale, hoverScale, hoverScale), dt * 7);
+        pg.position.y = Math.sin(elapsed * 1.4 + i * 2.1) * 0.09;
 
         pg.getWorldPosition(worldPos);
         if (worldPos.z > bestZ) {
@@ -717,6 +801,7 @@ export const Hub3DScene: React.FC<Hub3DSceneProps> = ({
       dom.removeEventListener('pointerdown', handlePointerDown);
       dom.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
+      currentEnvMap?.dispose();
       renderer.dispose();
       if (dom.parentNode === container) {
         container.removeChild(dom);

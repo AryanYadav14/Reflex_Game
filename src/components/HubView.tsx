@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, Play, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Play } from 'lucide-react';
 import { GameId, GAMES, ThemeMode } from '../types';
 import { Hub3DScene } from './Hub3DScene';
 import { soundEngine } from '../audio/soundEngine';
@@ -8,6 +8,42 @@ interface HubViewProps {
   theme: ThemeMode;
   onSelectGame: (game: Exclude<GameId, 'hub'>) => void;
 }
+
+const GameEmblem: React.FC<{ id: Exclude<GameId, 'hub'> }> = ({ id }) => {
+  if (id === 'f1') {
+    return (
+      <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect x="3" y="9" width="26" height="14" rx="4" stroke="currentColor" strokeWidth="2" />
+        <circle cx="9" cy="16" r="2.2" fill="currentColor" />
+        <circle cx="16" cy="16" r="2.2" fill="currentColor" />
+        <circle cx="23" cy="16" r="2.2" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (id === 'mole') {
+    return (
+      <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <ellipse cx="16" cy="24" rx="11" ry="3.5" stroke="currentColor" strokeWidth="2" />
+        <path
+          d="M10 23V14a6 6 0 1112 0v9"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+        <circle cx="13.5" cy="14" r="1.2" fill="currentColor" />
+        <circle cx="18.5" cy="14" r="1.2" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <rect x="4" y="18" width="5" height="9" rx="1.5" fill="currentColor" />
+      <rect x="11.5" y="10" width="5" height="17" rx="1.5" fill="currentColor" />
+      <rect x="19" y="14" width="5" height="13" rx="1.5" fill="currentColor" />
+      <rect x="26.5" y="6" width="3.5" height="21" rx="1.5" fill="currentColor" opacity="0.6" />
+    </svg>
+  );
+};
 
 export const HubView: React.FC<HubViewProps> = ({ theme, onSelectGame }) => {
   const [focusedGame, setFocusedGame] = useState<Exclude<GameId, 'hub'>>('f1');
@@ -21,16 +57,16 @@ export const HubView: React.FC<HubViewProps> = ({ theme, onSelectGame }) => {
     onSelectGame(id);
   };
 
-  const buttonVariant = (id: Exclude<GameId, 'hub'>) => {
-    if (id === 'f1') return 'btn-coral';
-    if (id === 'mole') return 'btn-mint';
-    return 'btn-purple';
+  const buttonClass = (id: Exclude<GameId, 'hub'>) => {
+    if (id === 'f1') return 'btn-f1';
+    if (id === 'mole') return 'btn-mole';
+    return 'btn-rhythm';
   };
 
   return (
     <main className="hub-page">
-      {/* 3D Animated Hero with Slowly Rotating 3-Game Circle */}
-      <section className="hero-stage">
+      {/* Full-Bleed Living 3D Rotating Ring Stage (bleeds to y = 0 behind borderless header) */}
+      <section className="hero-stage" aria-label="3D Reflex Arcade">
         <Hub3DScene
           theme={theme}
           onSelectGame={handleLaunch}
@@ -39,13 +75,9 @@ export const HubView: React.FC<HubViewProps> = ({ theme, onSelectGame }) => {
         />
 
         <div className="hero-overlay-top">
-          <span className="hero-pill">
-            <Sparkles size={14} />
-            100% Free • Instant Play • Ages 8–13
-          </span>
-          <h1 className="hero-title">Train Your Lightning Reflexes!</h1>
+          <h1 className="hero-title">Train your reflexes</h1>
           <p className="hero-subtitle">
-            Tap any floating 3D game rotating in the circle — or swipe sideways to spin!
+            Tap any rotating 3D world to jump straight in, or swipe sideways to spin the ring.
           </p>
         </div>
 
@@ -58,10 +90,10 @@ export const HubView: React.FC<HubViewProps> = ({ theme, onSelectGame }) => {
                 soundEngine.playClick();
                 setSpinTrigger((v) => v - 1);
               }}
-              aria-label="Spin ring left"
-              title="Spin Left"
+              aria-label="Spin 3D ring left"
+              title="Spin left"
             >
-              <ChevronLeft size={22} />
+              <ChevronLeft size={20} />
             </button>
             <button
               type="button"
@@ -70,102 +102,76 @@ export const HubView: React.FC<HubViewProps> = ({ theme, onSelectGame }) => {
                 soundEngine.playClick();
                 setSpinTrigger((v) => v + 1);
               }}
-              aria-label="Spin ring right"
-              title="Spin Right"
+              aria-label="Spin 3D ring right"
+              title="Spin right"
             >
-              <ChevronRight size={22} />
+              <ChevronRight size={20} />
             </button>
           </div>
 
           <div className="focused-game-bar">
             <div className="focused-game-meta">
-              <span className="focused-game-label">In Front Now</span>
-              <span className="focused-game-name">
-                {focusedMeta.emoji} {focusedMeta.title}
-              </span>
+              <span className="focused-game-name">{focusedMeta.title}</span>
+              <span className="focused-game-sub">{focusedMeta.subtitle}</span>
             </div>
             <button
               type="button"
-              className={`btn-3d ${buttonVariant(focusedMeta.id)}`}
+              className={`btn-studio ${buttonClass(focusedMeta.id)}`}
               onClick={() => handleLaunch(focusedMeta.id)}
             >
-              <Play size={18} fill="currentColor" />
-              Play Now
+              <Play size={16} fill="currentColor" />
+              Play
             </button>
           </div>
         </div>
       </section>
 
-      {/* Scrollable 3D Arcade Cards Section */}
-      <section aria-label="Choose a Reflex Game">
-        <div className="section-heading-row" style={{ marginBottom: 16 }}>
-          <h2 className="section-heading">🎮 Pick Your 3D Reflex Challenge</h2>
-          <span className="free-chip">⚡ No Login • No Sign-Up • Just Tap & Play</span>
+      {/* Editorial Game Directory — crisp hairlines, generous whitespace, zero card cages */}
+      <section className="hub-directory" aria-label="All reflex challenges">
+        <div className="directory-header">
+          <h2 className="directory-heading">Three ways to test your speed</h2>
+          <p className="directory-note">
+            Free to play on touchscreens and desktop with zero login or saved accounts.
+          </p>
         </div>
 
-        <div className="games-grid">
-          {GAMES.map((game) => (
-            <article
-              key={game.id}
-              className="game-card-3d"
-              style={
-                {
-                  '--card-gradient':
-                    theme === 'dark' ? game.gradientDark : game.gradientLight,
-                } as React.CSSProperties
-              }
-              onClick={() => handleLaunch(game.id)}
-            >
-              <div className="card-top">
-                <div className="card-icon-3d">{game.emoji}</div>
-                <span className="card-badge">{game.badge}</span>
-              </div>
-
-              <h3 className="card-title">{game.title}</h3>
-              <p className="card-sub">{game.subtitle}</p>
-              <p className="card-desc">{game.tagline}</p>
-
-              <div className="card-tip">💡 {game.howToPlay}</div>
-
-              <button
-                type="button"
-                className={`btn-3d ${buttonVariant(game.id)}`}
-                style={{ width: '100%', marginTop: 4 }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleLaunch(game.id);
-                }}
+        <div className="game-list">
+          {GAMES.map((game) => {
+            const accent = theme === 'dark' ? game.accentDark : game.accentLight;
+            return (
+              <article
+                key={game.id}
+                className="game-row"
+                style={{ '--row-accent': accent } as React.CSSProperties}
+                onClick={() => handleLaunch(game.id)}
               >
-                <Play size={18} fill="currentColor" />
-                Launch {game.title}
-              </button>
-            </article>
-          ))}
-        </div>
-      </section>
+                <div className="game-emblem">
+                  <GameEmblem id={game.id} />
+                </div>
 
-      {/* Fun Kid-Friendly Reflex Booster Strip */}
-      <section className="booster-strip" aria-label="Reflex training perks">
-        <div className="booster-card">
-          <div className="booster-emoji">⚡</div>
-          <div>
-            <h4>Brain-to-Finger Speed</h4>
-            <p>Sharpen reaction speed in milliseconds with pro-style F1 start lights & audio cues.</p>
-          </div>
-        </div>
-        <div className="booster-card">
-          <div className="booster-emoji">📱</div>
-          <div>
-            <h4>Touch + Mouse Precision</h4>
-            <p>Built for ultra-fast phone taps, tablet play, and desktop clicks with smooth scrolling.</p>
-          </div>
-        </div>
-        <div className="booster-card">
-          <div className="booster-emoji">🌗</div>
-          <div>
-            <h4>Dark Neon or Sunny Sky</h4>
-            <p>Flip the 3D world anytime with the Moon/Sun switch in the top-right corner!</p>
-          </div>
+                <div className="game-row-identity">
+                  <h3 className="game-row-title">{game.title}</h3>
+                  <p className="game-row-sub">{game.subtitle}</p>
+                </div>
+
+                <p className="game-row-copy">{game.tagline}</p>
+
+                <div className="game-row-cta">
+                  <button
+                    type="button"
+                    className={`btn-studio ${buttonClass(game.id)}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleLaunch(game.id);
+                    }}
+                  >
+                    <span>Play</span>
+                    <ArrowRight size={16} />
+                  </button>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </section>
     </main>

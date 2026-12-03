@@ -19,7 +19,7 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', theme);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#08071a' : '#eaf4ff');
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0b0d10' : '#f5f6f8');
     }
   }, [theme]);
 
@@ -56,6 +56,7 @@ export const App: React.FC = () => {
           muted={muted}
           onToggleMute={handleToggleMute}
           onGoHome={() => handleSelectGame('hub')}
+          isHub={activeGame === 'hub'}
         />
       )}
 
